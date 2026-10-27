@@ -96,7 +96,7 @@ Sürecin ilk satırı. Supabase’i burada bekletmez. `ChatPush.prepare()` Fireb
 **`lib/theme/app_theme.dart`**  
 `AppPalette` bir `ThemeExtension`’dır. `context.palette` ile okunur. `AppTheme.light` ve `AppTheme.dark` aynı `_build` yolundan çıkar; `app.dart` ikisini birden verir, `themeMode` sistemdir.
 
-Açık palet krem zemin üstünde yeşil, toprak, altın ve lacivert kullanır. Koyu palet lacivert-siyah zemin üstünde neon yeşil (`mint`), camgöbeği (`sky`), pembe (`clay`) ve altın (`gold`) kullanır. Düğme yazısı neon zeminde koyu (`onMint`) kalır. Açık temada seçili sekme altın, koyu temada neon yeşildir; yeşil üstüne yeşil okunmaz.
+Açık palet kırık beyaz zemin (`#F3F6F4`) üstünde saha yeşili (`mint`, `#1B7A45`) ve amber (`gold`, `#C5922A`) kullanır. Koyu palet kömür zemin (`#0C1210`) üstünde neon yeşil (`#3DDC84`) ve amber (`#E4C36A`) kullanır. Düğme yazısı açık temada beyaz, koyu temada koyu yeşildir (`onMint`). Seçili sekme iki temada da yeşildir.
 
 Android, Windows ve Linux’ta sayfa geçişi `SoftFadeSlideTransitionsBuilder` (kısa kayma + solma). iOS ve macOS Cupertino geçişinde kalır. `material.dart` bu sınıfı dışa vermediği için Cupertino import’u ayrıdır. Eski `AppColors` sınıfı yoktur.
 
@@ -123,7 +123,7 @@ Giriş yapılmamış kullanıcının gördüğü tek ekran. Aynı `AnimatedPitch
 ### Sekmeler ve ekranlar
 
 **`lib/screens/main_navigation.dart`**  
-Üç sekme: Ana Sayfa, Keşfet, Profil. Sahalar ayrı sekme değildir; Keşfet’in ilk sekmesindedir. Gövde `MotionPages`’tir. Ziyaret edilen sayfa `GlobalKey` ile canlı kalır, geçişte alttaki sayfa silinmeden üstüne yenisi biner. Hareketler sırayla `rise`, `sweep`, `pop`. Alt çubuk `MotionNavBar`: kayan hap ve seçilince zıplayan ikon. `_visited` kümesi `{0}` ile başlar. Keşfet ve Profil ilk kez seçilince kurulur.
+Beş sekme: Ana Sayfa (`DashboardScreen`), Rezervasyon (`HomeScreen`, açık maç ilanları), Sahalar (`FieldSearchScreen`), Takımlar (`PlayerExploreScreen`, oyuncu listesi) ve Profil. Gövde `MotionPages`’tir. Ziyaret edilen sayfa `GlobalKey` ile canlı kalır; geçişte alttaki sayfa silinmeden `Offstage` ile durur. Hareketler sırayla `rise`, `sweep`, `drift`, `pop`, `rise`. Alt çubuk `MotionNavBar`: kayan hap ve seçilince zıplayan ikon. `_visited` kümesi `{0}` ile başlar. Diğer sekmeler ilk kez seçilince kurulur.
 
 Aynı dosya sohbet bildirimlerinin dinleyicisidir. Realtime eklemesini dinler, rozeti artırır, uygulama öndeyken SnackBar, arka plandayken yerel bildirim gösterir. Kullanıcı o maçın sohbetindeyse (`ChatPresence.matchId`) bildirimi okundu yapar ve saymaz.
 
@@ -145,9 +145,6 @@ Diziliş `LineupBoard` üzerindedir. Biçime göre iki takımlık pozisyon şabl
 
 **`lib/screens/match_chat_screen.dart`**  
 Açılınca `ChatPresence.matchId` set edilir, kapanınca temizlenir ve o maçın bildirimleri okundu olur. Mesajlar sunucudan yeniden eskiye istenir, ekranda eskiden yeniye çevrilir. “Daha eski mesajlar” ofseti canlı listenin uzunluğu değildir; `_serverCount` sunucudan gelen sayfa boylarını toplar. Realtime ile araya giren yeni mesaj, eski sayfanın ofsetini kaydırmaz.
-
-**`lib/screens/discover_screen.dart`**  
-Keşfet sekmesi. İki sekme vardır ve ikisi de canlı tutulur: Halı Sahalar (`FieldSearchScreen`), Oyuncular (`PlayerExploreScreen`).
 
 **`lib/screens/field_search_screen.dart`**  
 Saha adı veya konumuna göre arar. Yazarken 300 ms bekler, sonra sorguyu değiştirir. Sonuçlar sayfalanır. Kart `sweep` hareketiyle girer. Satır saha detayına gider.
@@ -458,7 +455,7 @@ Kodu ilk kez açan biri için kısa yol:
 
 1. `lib/main.dart` ve `lib/app.dart` — süreç ve kapılar.
 2. `lib/auth/auth_gate.dart`, `profile_setup_gate.dart` — kim içeri girer.
-3. `lib/screens/main_navigation.dart` — üç sekme, hareket ve zil. Keşfet `discover_screen.dart`.
+3. `lib/screens/main_navigation.dart` — beş sekme, hareket ve zil. Sahalar `field_search_screen.dart`, oyuncular `player_explore_screen.dart`.
 4. `lib/data/list_page.dart`, `repository_exception.dart` — her listenin ve her hatanın ortak dili.
 5. `lib/data/match_repository.dart` ve `profile_repository.dart` — yazma işlemlerinin çoğu.
 6. `supabase/schema.sql` içinde `create_match`, `guard_match_participant_insert`, `protect_profile_trust_columns`, `list_players`, `is_match_member`, `notify_match_message`. Yaşayan projedeki biçim, davet, yorum ve kadro kuralları `supabase/migrations/` içindeki 7 ve 10 Ekim dosyalarındadır.
@@ -475,11 +472,11 @@ Bu bölüm, rehberin geri kalanına sonradan giren ve ekranda görünen kurallar
 | Yakın saha | Nominatim’de “halı saha” adı | `nearest_fields` durur ama düğme onu çağırmaz. Koordinatı boş sahalar o RPC’de elenir. |
 | Telefon | Gizli / yalnız organizatör / maçtakiler | `profile_contacts.visibility`, `get_match_contacts` |
 | Rehber | Tek kişi seçilir, defter yüklenmez | `invite_player_by_phone` |
-| Keşfet | İki sekme. Oyuncu anahtarı kapalıysa listede yok. | `profiles.is_discoverable`, `list_players` |
+| Oyuncular | Takımlar sekmesi. Anahtar kapalıysa listede yok. | `profiles.is_discoverable`, `list_players` |
 | Kadro yetkisi | Organizatör ekler ve çıkarır | `add_match_player`, `remove_match_player` |
 | Diziliş | Şablon belirteç ve yazılı liste | `match_lineup`. Yerleşmemiş oyuncu satır olarak durmaz. |
 | Saha yorumu | 1–5 ve 3–400 karakter | `field_reviews`, `submit_field_review` ortalama yazar |
-| Tema | Sistem. Açık çok renkli, koyu neon. | Yok |
+| Tema | Sistem. Açık: kırık beyaz ve saha yeşili. Koyu: kömür ve neon yeşil. | Yok |
 | Açılış | Yüzdeli çubuk, dönen işaret | Yok. Çubuk Supabase ve ilk kareye bağlıdır. |
 | Hareket | Sekme, kart, boş liste ve düğme ayrı hareket | Yok |
 
