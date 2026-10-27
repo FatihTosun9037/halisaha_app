@@ -33,9 +33,19 @@ Yeni proje: `supabase/schema.sql` dosyasını SQL Editor’da çalıştırın.
 
 Mevcut proje: `supabase/migrations/` altındaki migration dosyalarını tarih sırasıyla uygulayın. `20261003_restrict_profile_match_and_phone.sql` profil puanı, maç sayısı ve görselin doğrudan güncellenmesini kapatır, maç eklemeyi `create_match` fonksiyonuna bırakır ve telefon kontrolünü E.164 biçimine çeker.
 
-Supabase Dashboard’da Google OAuth’u açın. Redirect URL:
+Supabase Dashboard → Authentication → URL Configuration içine şu yönlendirme adreslerini ekleyin:
 
-`io.supabase.halisaha://login-callback/`
+```
+io.supabase.halisaha://login-callback/
+http://localhost:5000/**
+http://127.0.0.1:5000/**
+```
+
+Telefon uygulaması birinci adresi kullanır. Chrome’da denemek için:
+
+```powershell
+flutter run -d chrome --web-port=5000
+```
 
 ## Kontroller
 
