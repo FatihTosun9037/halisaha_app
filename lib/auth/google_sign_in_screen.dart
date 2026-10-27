@@ -62,162 +62,86 @@ class _GoogleSignInScreenState extends State<GoogleSignInScreen>
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final text = Theme.of(context).textTheme;
     return Scaffold(
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [palette.mintDeep, palette.scaffold, palette.ink],
-          ),
-        ),
-        child: SafeArea(
-          child: AnimatedBuilder(
-            animation: Listenable.merge([_enter, _float]),
-            builder: (context, _) {
-              final enter = Curves.easeOutCubic.transform(_enter.value);
-              return Stack(
-                children: [
-                  Align(
-                    alignment: Alignment(-0.85, -0.8 + _float.value * 0.06),
-                    child: _Orb(color: palette.sky, diameter: 160),
-                  ),
-                  Align(
-                    alignment: Alignment(1, 0.2 - _float.value * 0.05),
-                    child: _Orb(color: palette.clay, diameter: 140),
-                  ),
-                  Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 380),
-                        child: Opacity(
-                          opacity: 0.88 + (0.12 * enter),
-                          child: Transform.translate(
-                            offset: Offset(0, 18 * (1 - enter)),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                AnimatedPitchMark(
-                                  turn: _float.value,
-                                  size: 132,
-                                ),
-                                const SizedBox(height: 20),
-                                Text(
-                                  'HALISAHA KAMPÜSÜ',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: palette.text,
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.w900,
-                                    shadows: [
-                                      Shadow(
-                                        color: palette.mint.withValues(
-                                          alpha: 0.45,
-                                        ),
-                                        blurRadius: 16,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                Text(
-                                  'Hesabına Google ile devam et',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: palette.textSoft,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                                const SizedBox(height: 32),
-                                SizedBox(
-                                  height: 54,
-                                  child: FilledButton.icon(
-                                    onPressed: _isBusy ? null : _signIn,
-                                    icon: _isBusy
-                                        ? SizedBox.square(
-                                            dimension: 20,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: palette.onMint,
-                                            ),
-                                          )
-                                        : const Icon(
-                                            Icons.g_mobiledata_rounded,
-                                            size: 30,
-                                          ),
-                                    label: Text(
-                                      _isBusy
-                                          ? 'Google açılıyor...'
-                                          : 'Google ile devam et',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: palette.mint,
-                                      foregroundColor: palette.onMint,
-                                    ),
-                                  ),
-                                ),
-                                if (_isBusy) ...[
-                                  const SizedBox(height: 16),
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: LinearProgressIndicator(
-                                      minHeight: 6,
-                                      backgroundColor: palette.line,
-                                      color: palette.mint,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    'Hesap doğrulanıyor',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: palette.textSoft,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ],
+      body: SafeArea(
+        child: AnimatedBuilder(
+          animation: Listenable.merge([_enter, _float]),
+          builder: (context, _) {
+            final enter = Curves.easeOutCubic.transform(_enter.value);
+            return Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Opacity(
+                    opacity: 0.45 + (0.55 * enter),
+                    child: Transform.translate(
+                      offset: Offset(0, 18 * (1 - enter)),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AnimatedPitchMark(turn: _float.value, size: 112),
+                          const SizedBox(height: 20),
+                          Text(
+                            'Halı Saha Kampüsü',
+                            textAlign: TextAlign.center,
+                            style: text.headlineMedium,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Saha, maç ve kadroyu tek yerden planla.',
+                            textAlign: TextAlign.center,
+                            style: text.bodyLarge?.copyWith(
+                              color: palette.textSoft,
                             ),
                           ),
-                        ),
+                          const SizedBox(height: 28),
+                          FilledButton.icon(
+                            onPressed: _isBusy ? null : _signIn,
+                            icon: _isBusy
+                                ? SizedBox.square(
+                                    dimension: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: palette.onMint,
+                                    ),
+                                  )
+                                : const Icon(Icons.login_rounded),
+                            label: Text(
+                              _isBusy
+                                  ? 'Google açılıyor...'
+                                  : 'Google ile devam et',
+                            ),
+                          ),
+                          if (_isBusy) ...[
+                            const SizedBox(height: 16),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: LinearProgressIndicator(
+                                minHeight: 6,
+                                backgroundColor: palette.line,
+                                color: palette.mint,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Hesap doğrulanıyor',
+                              textAlign: TextAlign.center,
+                              style: text.bodyMedium?.copyWith(
+                                color: palette.textSoft,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                   ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Orb extends StatelessWidget {
-  const _Orb({required this.color, required this.diameter});
-
-  final Color color;
-  final double diameter;
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Container(
-        width: diameter,
-        height: diameter,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [
-              color.withValues(alpha: 0.32),
-              color.withValues(alpha: 0),
-            ],
-          ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );

@@ -6,11 +6,7 @@ import '../theme/app_theme.dart';
 
 /// Kale ağzına giden şut ve yanıp sönen neon saha çizgileri.
 class AnimatedPitchMark extends StatelessWidget {
-  const AnimatedPitchMark({
-    super.key,
-    required this.turn,
-    this.size = 148,
-  });
+  const AnimatedPitchMark({super.key, required this.turn, this.size = 148});
 
   /// 0 ile 1 arasında tekrarlayan tur.
   final double turn;
@@ -26,11 +22,11 @@ class AnimatedPitchMark extends StatelessWidget {
       child: CustomPaint(
         painter: _GoalShotPainter(
           turn: turn,
-          grass: dark ? const Color(0xFF0C3D28) : const Color(0xFF146B3C),
-          stripe: dark ? const Color(0xFF145C3A) : const Color(0xFF1C7A46),
-          line: dark ? palette.mint : const Color(0xFFEFFFF6),
-          glow: palette.mint,
-          post: dark ? palette.text : const Color(0xFFF7FFFB),
+          grass: dark ? const Color(0xFF06202A) : palette.mintDeep,
+          stripe: dark ? const Color(0xFF0A3340) : const Color(0xFF4E163F),
+          line: palette.gold,
+          glow: palette.gold,
+          post: dark ? palette.text : palette.scaffold,
         ),
       ),
     );
@@ -98,7 +94,11 @@ class _GoalShotPainter extends CustomPainter {
     final depth = 0.5;
     final rx = _lerp(size.width * 0.07, size.width * 0.11, depth);
     final ry = rx * 0.42;
-    _neonOval(canvas, Rect.fromCenter(center: center, width: rx * 2, height: ry * 2), 1.2);
+    _neonOval(
+      canvas,
+      Rect.fromCenter(center: center, width: rx * 2, height: ry * 2),
+      1.2,
+    );
     _box(canvas, size, 0.02, 0.16, 0.30, 0.70, 1.8);
     _box(canvas, size, 0.84, 0.98, 0.22, 0.78, 2.4);
   }
@@ -144,7 +144,10 @@ class _GoalShotPainter extends CustomPainter {
       final x = col / 5;
       final a = Offset(_lerp(left.dx, right.dx, x), top);
       final b = Offset(_lerp(mouthLeft.dx, mouthRight.dx, x), mouthLeft.dy);
-      final push = Offset(0, -bulge * size.height * 0.045 * math.sin(x * math.pi));
+      final push = Offset(
+        0,
+        -bulge * size.height * 0.045 * math.sin(x * math.pi),
+      );
       canvas.drawLine(a + push, b, net);
     }
     for (var row = 1; row < 4; row++) {
@@ -169,7 +172,7 @@ class _GoalShotPainter extends CustomPainter {
       _lerp(start.dx, end.dx, eased) + sway,
       _lerp(start.dy, end.dy, eased) - lift,
     );
-    final radius = _lerp(size.width * 0.038, size.width * 0.02, eased);
+    final radius = _lerp(size.width * 0.07, size.width * 0.036, eased);
     final opacity = turn < 0.06
         ? turn / 0.06
         : turn > 0.9
@@ -200,17 +203,15 @@ class _GoalShotPainter extends CustomPainter {
         width: radius * 2.2,
         height: radius * 0.7,
       ),
-      Paint()..color = const Color(0x66000000).withValues(alpha: 0.28 * opacity),
+      Paint()
+        ..color = const Color(0x66000000).withValues(alpha: 0.28 * opacity),
     );
-    canvas.drawCircle(
+    _soccerBall(
+      canvas,
       point,
       radius,
-      Paint()..color = post.withValues(alpha: opacity),
-    );
-    canvas.drawCircle(
-      point.translate(-radius * 0.25, -radius * 0.25),
-      radius * 0.28,
-      Paint()..color = const Color(0xFF1A1C1F).withValues(alpha: opacity),
+      eased * math.pi * 2.2,
+      opacity,
     );
 
     if (turn > 0.68) {
@@ -224,6 +225,106 @@ class _GoalShotPainter extends CustomPainter {
           ..color = glow.withValues(alpha: (1 - flash) * 0.9),
       );
     }
+  }
+
+  void _soccerBall(
+    Canvas canvas,
+    Offset center,
+    double radius,
+    double spin,
+    double opacity,
+  ) {
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(spin);
+
+    final bounds = Rect.fromCircle(center: Offset.zero, radius: radius);
+    canvas.clipPath(Path()..addOval(bounds));
+
+    final hide = const Color(0xFF16181B);
+    final leather = const Color(0xFFF4F1EA);
+    canvas.drawCircle(
+      Offset.zero,
+      radius,
+      Paint()..color = leather.withValues(alpha: opacity),
+    );
+
+    final pentR = radius * 0.33;
+    canvas.drawPath(
+      _polygon(Offset.zero, pentR, 5, -math.pi / 2),
+      Paint()..color = hide.withValues(alpha: opacity),
+    );
+
+    final seam = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = math.max(0.7, radius * 0.065)
+      ..color = hide.withValues(alpha: opacity * 0.92);
+
+    final edge = 2 * pentR * math.sin(math.pi / 5);
+    final hexR = edge;
+    final hexDist = pentR * math.cos(math.pi / 5) + hexR * math.sqrt(3) / 2;
+
+    for (var i = 0; i < 5; i++) {
+      final mid = -math.pi / 2 + (i + 0.5) * 2 * math.pi / 5;
+      final hexCenter = Offset(math.cos(mid), math.sin(mid)) * hexDist;
+      canvas.drawPath(
+        _polygon(hexCenter, hexR, 6, mid + math.pi / 6),
+        seam,
+      );
+
+      final tip = -math.pi / 2 + i * 2 * math.pi / 5;
+      final rim = Offset(math.cos(tip), math.sin(tip)) * radius * 1.02;
+      canvas.drawPath(
+        _polygon(rim, edge * 0.78, 5, tip + math.pi),
+        Paint()..color = hide.withValues(alpha: opacity * 0.95),
+      );
+    }
+
+    canvas.drawCircle(
+      Offset.zero,
+      radius,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.42, -0.48),
+          radius: 1.08,
+          colors: [
+            const Color(0xCCFFFFFF).withValues(alpha: 0.55 * opacity),
+            const Color(0x00FFFFFF),
+            const Color(0x99000000).withValues(alpha: 0.28 * opacity),
+          ],
+          stops: const [0.0, 0.46, 1.0],
+        ).createShader(bounds),
+    );
+    canvas.restore();
+
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(0.6, radius * 0.06)
+        ..color = hide.withValues(alpha: opacity * 0.55),
+    );
+  }
+
+  Path _polygon(Offset center, double radius, int sides, double start) {
+    final path = Path();
+    for (var i = 0; i < sides; i++) {
+      final angle = start + i * 2 * math.pi / sides;
+      final point = Offset(
+        center.dx + math.cos(angle) * radius,
+        center.dy + math.sin(angle) * radius,
+      );
+      if (i == 0) {
+        path.moveTo(point.dx, point.dy);
+      } else {
+        path.lineTo(point.dx, point.dy);
+      }
+    }
+    path.close();
+    return path;
   }
 
   double _bulge() {

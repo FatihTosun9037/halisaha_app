@@ -5,6 +5,7 @@ import '../data/repository_exception.dart';
 import '../models/chat_notification.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_format.dart';
+import '../widgets/app_card.dart';
 import '../widgets/async_body.dart';
 import 'match_chat_screen.dart';
 
@@ -105,22 +106,37 @@ class _ChatNotificationsScreenState extends State<ChatNotificationsScreen> {
           separatorBuilder: (_, _) => const SizedBox(height: 8),
           itemBuilder: (context, index) {
             final item = _items[index];
-            return ListTile(
+            return AppCard(
               onTap: () => _open(item),
-              tileColor: context.palette.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: context.palette.line),
+              margin: EdgeInsets.zero,
+              child: Row(
+                children: [
+                  Icon(
+                    item.isRead
+                        ? Icons.chat_bubble_outline
+                        : Icons.mark_chat_unread_outlined,
+                    color: item.isRead
+                        ? context.palette.muted
+                        : context.palette.mint,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.matchTitle,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 4),
+                        Text('${item.senderName}: ${item.body}'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(formatMessageClock(item.createdAt)),
+                ],
               ),
-              leading: Icon(
-                item.isRead
-                    ? Icons.chat_bubble_outline
-                    : Icons.mark_chat_unread_outlined,
-                color: item.isRead ? context.palette.muted : context.palette.mint,
-              ),
-              title: Text(item.matchTitle),
-              subtitle: Text('${item.senderName}: ${item.body}'),
-              trailing: Text(formatMessageClock(item.createdAt)),
             );
           },
         ),

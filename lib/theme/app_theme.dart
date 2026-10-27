@@ -1,8 +1,10 @@
-import 'package:flutter/cupertino.dart'
-    show CupertinoPageTransitionsBuilder;
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
-/// Ekran renkleri. Koyu palet lacivert zemin üstünde neon mint, camgöbeği, pembe ve altın kullanır.
+/// Ekran renkleri.
+/// Açık: kırık beyaz zemin, saha yeşili birincil, sıcak amber vurgu.
+/// Koyu: kömür zemin, aynı yeşil ve amber.
+/// Yazı zeminde okunur; durum renkleri dolgu olarak durur.
 class AppPalette extends ThemeExtension<AppPalette> {
   const AppPalette({
     required this.ink,
@@ -41,40 +43,40 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color onDeep;
 
   static const dark = AppPalette(
-    ink: Color(0xFF05070C),
-    scaffold: Color(0xFF07090F),
-    surface: Color(0xFF141C2B),
-    line: Color(0xFF2C3A52),
-    mint: Color(0xFF3DFFB0),
-    mintDeep: Color(0xFF12382C),
-    mintSoft: Color(0xFF9DFFD8),
-    onMint: Color(0xFF04140C),
-    muted: Color(0xFF93A0B5),
-    shadow: Color(0xCC000000),
-    text: Color(0xFFF4F7FB),
-    textSoft: Color(0xFFC5D0DE),
-    gold: Color(0xFFFFD84A),
-    clay: Color(0xFFFF5C8A),
-    sky: Color(0xFF4AE1FF),
-    onDeep: Color(0xFFF4FFF9),
+    ink: Color(0xFF07110C),
+    scaffold: Color(0xFF0C1210),
+    surface: Color(0xFF161D19),
+    line: Color(0xFF2A3830),
+    mint: Color(0xFF3DDC84),
+    mintDeep: Color(0xFF1F8A4C),
+    mintSoft: Color(0xFF1C3D2C),
+    onMint: Color(0xFF06210F),
+    muted: Color(0xFF9AABA1),
+    shadow: Color(0x80000000),
+    text: Color(0xFFF3F7F4),
+    textSoft: Color(0xFFC5D1CA),
+    gold: Color(0xFFE4C36A),
+    clay: Color(0xFF8EE0B0),
+    sky: Color(0xFF1A3328),
+    onDeep: Color(0xFFFFFFFF),
   );
 
   static const light = AppPalette(
-    ink: Color(0xFF123028),
-    scaffold: Color(0xFFF6F3EC),
-    surface: Color(0xFFFFFCF7),
-    line: Color(0xFFE4D9C8),
-    mint: Color(0xFF1C7A46),
-    mintDeep: Color(0xFF0E5A32),
-    mintSoft: Color(0xFFDDF3E6),
+    ink: Color(0xFF102117),
+    scaffold: Color(0xFFF3F6F4),
+    surface: Color(0xFFFFFFFF),
+    line: Color(0xFFE3EBE6),
+    mint: Color(0xFF1B7A45),
+    mintDeep: Color(0xFF146338),
+    mintSoft: Color(0xFFE5F5EC),
     onMint: Color(0xFFFFFFFF),
-    muted: Color(0xFF5E6B63),
-    shadow: Color(0x1A1A241C),
-    text: Color(0xFF17241C),
-    textSoft: Color(0xFF5C6A62),
-    gold: Color(0xFFB8862F),
-    clay: Color(0xFFC45C3E),
-    sky: Color(0xFF2C6E91),
+    muted: Color(0xFF5C6B63),
+    shadow: Color(0x14101814),
+    text: Color(0xFF14211A),
+    textSoft: Color(0xFF5E6D64),
+    gold: Color(0xFFC5922A),
+    clay: Color(0xFF146338),
+    sky: Color(0xFFE7F6EE),
     onDeep: Color(0xFFFFFFFF),
   );
 
@@ -176,27 +178,30 @@ class SoftFadeSlideTransitionsBuilder extends PageTransitionsBuilder {
 }
 
 abstract final class AppTheme {
-  static const radius = 20.0;
+  static const radius = 16.0;
 
   static ThemeData get light => _build(AppPalette.light, Brightness.light);
 
   static ThemeData get dark => _build(AppPalette.dark, Brightness.dark);
 
   static ThemeData _build(AppPalette palette, Brightness brightness) {
+    final onTertiary = palette.clay.computeLuminance() > 0.18
+        ? palette.ink
+        : palette.onDeep;
     final scheme = ColorScheme(
       brightness: brightness,
       primary: palette.mint,
       onPrimary: palette.onMint,
-      secondary: palette.clay,
-      onSecondary: palette.onMint,
-      tertiary: palette.gold,
-      onTertiary: brightness == Brightness.dark
-          ? palette.ink
-          : palette.onMint,
-      error: const Color(0xFFC62828),
+      secondary: palette.gold,
+      onSecondary: palette.ink,
+      tertiary: palette.clay,
+      onTertiary: onTertiary,
+      error: const Color(0xFFD32F2F),
       onError: Colors.white,
       surface: palette.surface,
       onSurface: palette.text,
+      surfaceTint: Colors.transparent,
+      outline: palette.line,
     );
 
     final base = ThemeData(
@@ -211,9 +216,10 @@ abstract final class AppTheme {
         .apply(bodyColor: palette.text, displayColor: palette.text)
         .copyWith(
           headlineMedium: TextStyle(
-            fontSize: 32,
+            fontSize: 28,
             fontWeight: FontWeight.w800,
             letterSpacing: -0.6,
+            height: 1.15,
             color: palette.text,
           ),
           titleLarge: TextStyle(
@@ -227,11 +233,7 @@ abstract final class AppTheme {
             fontWeight: FontWeight.w700,
             color: palette.text,
           ),
-          bodyLarge: TextStyle(
-            fontSize: 16,
-            height: 1.35,
-            color: palette.text,
-          ),
+          bodyLarge: TextStyle(fontSize: 16, height: 1.35, color: palette.text),
           bodyMedium: TextStyle(
             fontSize: 14,
             height: 1.4,
@@ -244,10 +246,45 @@ abstract final class AppTheme {
           ),
         );
 
-    final shape = RoundedRectangleBorder(
-      borderRadius: const BorderRadius.all(Radius.circular(radius)),
-      side: BorderSide(color: palette.line),
+    const shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(radius)),
     );
+    const controlRadius = BorderRadius.all(Radius.circular(14));
+
+    ButtonStyle filledStyle(Color background, Color foreground) {
+      return ButtonStyle(
+        backgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return background.withValues(alpha: 0.38);
+          }
+          return background;
+        }),
+        foregroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return foreground.withValues(alpha: 0.72);
+          }
+          return foreground;
+        }),
+        overlayColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.pressed)) {
+            return foreground.withValues(alpha: 0.16);
+          }
+          if (states.contains(WidgetState.hovered)) {
+            return foreground.withValues(alpha: 0.08);
+          }
+          return null;
+        }),
+        elevation: const WidgetStatePropertyAll(0),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        ),
+        minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
+        shape: const WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: controlRadius),
+        ),
+        textStyle: WidgetStatePropertyAll(text.labelLarge),
+      );
+    }
 
     return base.copyWith(
       textTheme: text,
@@ -262,7 +299,7 @@ abstract final class AppTheme {
       cardTheme: CardThemeData(
         color: palette.surface,
         surfaceTintColor: Colors.transparent,
-        elevation: brightness == Brightness.dark ? 8 : 1,
+        elevation: brightness == Brightness.dark ? 0 : 1,
         shadowColor: palette.shadow,
         margin: const EdgeInsets.only(bottom: 12),
         shape: shape,
@@ -270,9 +307,9 @@ abstract final class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: palette.sky,
-        labelStyle: text.labelLarge?.copyWith(
-          color: brightness == Brightness.dark ? palette.ink : palette.onMint,
-        ),
+        selectedColor: palette.mint,
+        labelStyle: text.labelLarge?.copyWith(color: palette.mintDeep),
+        secondaryLabelStyle: text.labelLarge?.copyWith(color: palette.onMint),
         side: BorderSide.none,
         shape: const StadiumBorder(),
         padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -280,9 +317,9 @@ abstract final class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: palette.ink,
-        contentTextStyle: text.bodyMedium?.copyWith(
-          color: brightness == Brightness.dark ? palette.text : Colors.white,
-        ),
+        elevation: 2,
+        actionTextColor: palette.gold,
+        contentTextStyle: text.bodyMedium?.copyWith(color: Colors.white),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(14)),
         ),
@@ -308,62 +345,84 @@ abstract final class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: palette.mint, width: 1.4),
+          borderSide: BorderSide(color: palette.mint, width: 1.6),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: Color(0xFFC24141)),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: const BorderSide(color: Color(0xFFC24141), width: 1.6),
+        ),
+        errorStyle: text.bodyMedium?.copyWith(
+          color: const Color(0xFFC24141),
+          fontSize: 12,
+          height: 1.3,
         ),
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
         type: BottomNavigationBarType.fixed,
-        backgroundColor: palette.ink,
+        backgroundColor: palette.surface,
         selectedItemColor: palette.mint,
         unselectedItemColor: palette.muted,
-        elevation: 12,
-        selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700),
+        elevation: 8,
+        selectedLabelStyle: const TextStyle(
+          fontWeight: FontWeight.w700,
+          fontSize: 11,
+        ),
+        unselectedLabelStyle: const TextStyle(
+          fontWeight: FontWeight.w500,
+          fontSize: 11,
+        ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: palette.mint,
         foregroundColor: palette.onMint,
-        elevation: 6,
+        elevation: 2,
         extendedPadding: const EdgeInsets.symmetric(horizontal: 18),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(16)),
+        ),
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: palette.mint,
-          foregroundColor: palette.onMint,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(14)),
-          ),
-          textStyle: text.labelLarge,
-        ),
+        style: filledStyle(palette.mint, palette.onMint),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: palette.mint,
-          foregroundColor: palette.onMint,
-          elevation: 2,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(14)),
-          ),
-          textStyle: text.labelLarge,
-        ),
+        style: filledStyle(palette.mint, palette.onMint),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: palette.mint,
-          side: BorderSide(color: palette.mint),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(14)),
-          ),
+          side: BorderSide(color: palette.mint.withValues(alpha: 0.45)),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          minimumSize: const Size(48, 48),
+          shape: const RoundedRectangleBorder(borderRadius: controlRadius),
+        ).copyWith(
+          overlayColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.pressed)) {
+              return palette.mint.withValues(alpha: 0.14);
+            }
+            if (states.contains(WidgetState.hovered)) {
+              return palette.mint.withValues(alpha: 0.06);
+            }
+            return null;
+          }),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: palette.mint),
+        style: TextButton.styleFrom(
+          foregroundColor: palette.mint,
+          minimumSize: const Size(48, 40),
+        ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: palette.mint),
-      dividerTheme: DividerThemeData(color: palette.line),
-      iconTheme: IconThemeData(color: palette.mint),
+      dividerTheme: DividerThemeData(color: palette.line, space: 1),
+      iconTheme: IconThemeData(color: palette.text),
+      listTileTheme: ListTileThemeData(
+        iconColor: palette.mint,
+        textColor: palette.text,
+      ),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: SoftFadeSlideTransitionsBuilder(),

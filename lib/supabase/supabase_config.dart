@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class SupabaseConfig {
@@ -28,7 +29,21 @@ class SupabaseConfig {
     return uri.scheme == 'io.supabase.halisaha' && uri.host == 'login-callback';
   }
 
-  static Uri get redirectUri => Uri.parse(redirectUrl.trim());
+  static Uri get redirectUri => Uri.parse(oauthRedirectUrl);
+
+  /// Telefonda uygulama şeması, Chrome'da açık olan sayfanın adresi.
+  static String get oauthRedirectUrl {
+    if (kIsWeb) {
+      final base = Uri.base;
+      return Uri(
+        scheme: base.scheme,
+        host: base.host,
+        port: base.hasPort ? base.port : null,
+        path: '/',
+      ).toString();
+    }
+    return redirectUrl.trim();
+  }
 
   static bool get isConfigured =>
       url.trim().isNotEmpty && publishableKey.trim().isNotEmpty;

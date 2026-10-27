@@ -126,6 +126,7 @@ class _BootError extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(message, textAlign: TextAlign.center),
+          
         ),
       ),
     );

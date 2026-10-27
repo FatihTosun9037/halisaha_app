@@ -12,7 +12,8 @@ class SupabaseAuthService {
 
   Future<void> signInWithGoogle() async {
     final redirectUri = SupabaseConfig.redirectUri;
-    if (!SupabaseConfig.isValidRedirectUrl(SupabaseConfig.redirectUrl)) {
+    if (!kIsWeb &&
+        !SupabaseConfig.isValidRedirectUrl(SupabaseConfig.redirectUrl)) {
       throw StateError(
         'Google OAuth dönüş adresi geçersiz: ${SupabaseConfig.redirectUrl}',
       );
@@ -24,6 +25,16 @@ class SupabaseAuthService {
     );
 
     try {
+      if (kIsWeb) {
+        final launched = await SupabaseConfig.client.auth.signInWithOAuth(
+          OAuthProvider.google,
+          redirectTo: redirectUri.toString(),
+        );
+        if (!launched) {
+          throw StateError('OAuth tarayıcısı açılamadı.');
+        }
+        return;
+      }
       if (_usesDismissibleAuthTab) {
         await _signInWithDismissibleTab(redirectUri);
       } else {

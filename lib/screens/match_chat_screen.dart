@@ -171,7 +171,9 @@ class _MatchChatScreenState extends State<MatchChatScreen> {
                 itemBuilder: (context, index) {
                   if (_hasMore && index == _messages.length) {
                     return TextButton(
-                      onPressed: _loadingOlder ? null : () => _load(older: true),
+                      onPressed: _loadingOlder
+                          ? null
+                          : () => _load(older: true),
                       child: Text(
                         _loadingOlder ? 'Yükleniyor...' : 'Daha eski mesajlar',
                       ),
@@ -199,9 +201,7 @@ class _MatchChatScreenState extends State<MatchChatScreen> {
                       maxLines: 4,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _send(),
-                      decoration: const InputDecoration(
-                        hintText: 'Mesaj yaz',
-                      ),
+                      decoration: const InputDecoration(hintText: 'Mesaj yaz'),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -249,14 +249,14 @@ class _MessageBubble extends StatelessWidget {
                 if (!mine)
                   Text(
                     message.displayName,
-                    style: text.labelLarge?.copyWith(color: context.palette.sky),
+                    style: text.labelLarge?.copyWith(
+                      color: context.palette.clay,
+                    ),
                   ),
                 Text(
                   message.body,
                   style: text.bodyLarge?.copyWith(
-                    color: mine
-                        ? context.palette.onDeep
-                        : context.palette.text,
+                    color: mine ? context.palette.onDeep : context.palette.text,
                   ),
                 ),
                 const SizedBox(height: 4),

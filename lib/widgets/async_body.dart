@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'design_system.dart';
 import 'empty_state.dart';
 
 class AsyncBody extends StatelessWidget {
@@ -30,7 +31,7 @@ class AsyncBody extends StatelessWidget {
     final String phase;
     if (isLoading) {
       phase = 'loading';
-      body = const Center(child: CircularProgressIndicator());
+      body = const SkeletonList();
     } else if (errorMessage != null) {
       phase = 'error';
       body = EmptyState(

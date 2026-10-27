@@ -8,11 +8,13 @@ class EmptyState extends StatefulWidget {
     super.key,
     required this.message,
     required this.icon,
+    this.title,
     this.action,
   });
 
   final String message;
   final IconData icon;
+  final String? title;
   final Widget? action;
 
   @override
@@ -76,6 +78,14 @@ class _EmptyStateState extends State<EmptyState>
               ),
             ),
             const SizedBox(height: 16),
+            if (widget.title != null) ...[
+              Text(
+                widget.title!,
+                textAlign: TextAlign.center,
+                style: text.titleLarge,
+              ),
+              const SizedBox(height: 8),
+            ],
             Text(
               widget.message,
               textAlign: TextAlign.center,

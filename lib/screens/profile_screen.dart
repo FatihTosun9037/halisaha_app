@@ -9,6 +9,7 @@ import '../models/player_profile.dart';
 import '../theme/app_theme.dart';
 import '../utils/phone_number.dart';
 import '../widgets/async_body.dart';
+import '../widgets/design_system.dart';
 import '../widgets/player_position_field.dart';
 import '../widgets/rise_in.dart';
 import '../widgets/pitch_badge.dart';
@@ -104,6 +105,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _signOut() async {
+    final confirmed = await confirmAction(
+      context,
+      title: 'Çıkış yapılsın mı?',
+      message: 'Hesabına tekrar Google ile dönebilirsin.',
+      confirmLabel: 'Çıkış yap',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
     try {
       await const SupabaseAuthService().signOut();
     } catch (_) {
@@ -134,125 +143,136 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   index: 0,
                   kind: MotionKind.drift,
                   child: Card(
-                  color: context.palette.surface,
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      children: [
-                        CircleAvatar(
-                          radius: 38,
-                          backgroundColor: context.palette.mintDeep,
-                          backgroundImage: _profile?.avatarUrl == null
-                              ? null
-                              : NetworkImage(_profile!.avatarUrl!),
-                          child: _profile?.avatarUrl == null
-                              ? Icon(
-                                  Icons.person,
-                                  size: 44,
-                                  color: context.palette.onDeep,
-                                )
-                              : null,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          _profile?.displayName ?? '',
-                          style: TextStyle(
-                            color: context.palette.text,
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
+                    color: context.palette.surface,
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        children: [
+                          CircleAvatar(
+                            radius: 38,
+                            backgroundColor: context.palette.mintDeep,
+                            backgroundImage: _profile?.avatarUrl == null
+                                ? null
+                                : NetworkImage(_profile!.avatarUrl!),
+                            child: _profile?.avatarUrl == null
+                                ? Icon(
+                                    Icons.person,
+                                    size: 44,
+                                    color: context.palette.onDeep,
+                                  )
+                                : null,
                           ),
-                        ),
-                        if (email != null)
+                          const SizedBox(height: 12),
                           Text(
-                            email,
+                            _profile?.displayName ?? '',
+                            style: TextStyle(
+                              color: context.palette.text,
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          if (email != null)
+                            Text(
+                              email,
+                              style: TextStyle(color: context.palette.textSoft),
+                            ),
+                          if (_profile?.phoneNumber != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              _profile!.phoneNumber!,
+                              style: TextStyle(color: context.palette.textSoft),
+                            ),
+                          ],
+                          const SizedBox(height: 16),
+                          Text(
+                            'Numara: ${phoneVisibilityLabel(_profile?.phoneVisibility)}',
                             style: TextStyle(color: context.palette.textSoft),
                           ),
-                        if (_profile?.phoneNumber != null) ...[
                           const SizedBox(height: 6),
                           Text(
-                            _profile!.phoneNumber!,
+                            '${_profile?.location ?? 'Konum belirtilmedi'} • ${_profile?.position ?? 'Pozisyon belirtilmedi'}',
                             style: TextStyle(color: context.palette.textSoft),
                           ),
+                          const SizedBox(height: 16),
+                          FilledButton.icon(
+                            onPressed: _edit,
+                            icon: const Icon(Icons.edit_outlined),
+                            label: const Text('Profili düzenle'),
+                          ),
                         ],
-                        const SizedBox(height: 16),
-                        Text(
-                          'Numara: ${phoneVisibilityLabel(_profile?.phoneVisibility)}',
-                          style: TextStyle(color: context.palette.textSoft),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '${_profile?.location ?? 'Konum belirtilmedi'} • ${_profile?.position ?? 'Pozisyon belirtilmedi'}',
-                          style: TextStyle(color: context.palette.textSoft),
-                        ),
-                        const SizedBox(height: 12),
-                        TextButton.icon(
-                          onPressed: _edit,
-                          icon: const Icon(Icons.edit),
-                          label: const Text('Düzenle'),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                ),
                 ),
                 const SizedBox(height: 12),
                 RiseIn(
                   index: 1,
                   kind: MotionKind.drift,
                   child: Card(
-                  color: context.palette.surface,
-                  child: SwitchListTile(
-                    secondary: Icon(
-                      Icons.person_search,
-                      color: context.palette.sky,
+                    color: context.palette.surface,
+                    child: SwitchListTile(
+                      secondary: Icon(
+                        Icons.person_search,
+                        color: context.palette.mint,
+                      ),
+                      title: Text(
+                        'Beni bulabilsinler',
+                        style: TextStyle(color: context.palette.text),
+                      ),
+                      subtitle: Text(
+                        'Açıkken organizatörler boş pozisyon için seni arayabilir.',
+                      ),
+                      value: _profile?.isDiscoverable ?? false,
+                      onChanged: _setDiscoverable,
                     ),
-                    title: Text(
-                      'Beni bulabilsinler',
-                      style: TextStyle(color: context.palette.text),
-                    ),
-                    subtitle: Text(
-                      'Açıkken organizatörler boş pozisyon için seni arayabilir.',
-                    ),
-                    value: _profile?.isDiscoverable ?? false,
-                    onChanged: _setDiscoverable,
                   ),
-                ),
                 ),
                 RiseIn(
                   index: 2,
                   kind: MotionKind.pop,
                   child: Card(
-                  color: context.palette.surface,
-                  child: ListTile(
-                    leading: const PitchBadge(size: 32),
-                    title: Text(
-                      'Tamamlanan maç',
-                      style: TextStyle(color: context.palette.text),
-                    ),
-                    trailing: Text(
-                      '${_profile?.matchesPlayed ?? 0}',
-                      style: TextStyle(color: context.palette.text, fontSize: 18),
+                    color: context.palette.surface,
+                    child: ListTile(
+                      leading: const PitchBadge(size: 32),
+                      title: Text(
+                        'Tamamlanan maç',
+                        style: TextStyle(color: context.palette.text),
+                      ),
+                      trailing: Text(
+                        '${_profile?.matchesPlayed ?? 0}',
+                        style: TextStyle(
+                          color: context.palette.text,
+                          fontSize: 18,
+                        ),
+                      ),
                     ),
                   ),
-                ),
                 ),
                 RiseIn(
                   index: 3,
                   kind: MotionKind.pop,
                   child: Card(
-                  color: context.palette.surface,
-                  child: ListTile(
-                    leading: Icon(Icons.star, color: context.palette.gold),
-                    title: Text(
-                      'Oyuncu puanı',
-                      style: TextStyle(color: context.palette.text),
-                    ),
-                    trailing: Text(
-                      '${_profile?.rating ?? 0}',
-                      style: TextStyle(color: context.palette.text, fontSize: 18),
+                    color: context.palette.surface,
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.star,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? context.palette.gold
+                            : context.palette.ink,
+                      ),
+                      title: Text(
+                        'Oyuncu puanı',
+                        style: TextStyle(color: context.palette.text),
+                      ),
+                      trailing: Text(
+                        '${_profile?.rating ?? 0}',
+                        style: TextStyle(
+                          color: context.palette.text,
+                          fontSize: 18,
+                        ),
+                      ),
                     ),
                   ),
-                ),
                 ),
               ],
             ),
@@ -305,6 +325,9 @@ class _ProfileEditSheetState extends State<_ProfileEditSheet> {
   late final TextEditingController _phoneController;
   String? _position;
   late String _phoneVisibility;
+  String? _nameError;
+  String? _positionError;
+  String? _phoneError;
 
   @override
   void initState() {
@@ -319,11 +342,12 @@ class _ProfileEditSheetState extends State<_ProfileEditSheet> {
     _position = isPlayerPosition(widget.profile.position)
         ? widget.profile.position
         : null;
-    _phoneVisibility = const {
-      'hidden',
-      'organizer',
-      'match',
-    }.contains(widget.profile.phoneVisibility)
+    _phoneVisibility =
+        const {
+          'hidden',
+          'organizer',
+          'match',
+        }.contains(widget.profile.phoneVisibility)
         ? widget.profile.phoneVisibility
         : 'match';
   }
@@ -341,24 +365,21 @@ class _ProfileEditSheetState extends State<_ProfileEditSheet> {
     final location = _locationController.text.trim();
     final phoneNumber = _phoneController.text.trim();
     final position = _position;
-    if (displayName.length < 2) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ad en az 2 karakter olmalı.')),
-      );
-      return;
-    }
-    if (!isPlayerPosition(position)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Listeden bir mevki seçin.')),
-      );
-      return;
-    }
-    if (normalizePhoneNumber(phoneNumber) == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Geçerli bir numara girin. Örnek: 05123456789.'),
-        ),
-      );
+    final nameError = displayName.length < 2
+        ? 'Ad en az 2 karakter olmalı.'
+        : null;
+    final positionError = isPlayerPosition(position)
+        ? null
+        : 'Listeden bir mevki seçin.';
+    final phoneError = normalizePhoneNumber(phoneNumber) == null
+        ? 'Geçerli bir numara girin. Örnek: 05123456789.'
+        : null;
+    setState(() {
+      _nameError = nameError;
+      _positionError = positionError;
+      _phoneError = phoneError;
+    });
+    if (nameError != null || positionError != null || phoneError != null) {
       return;
     }
 
@@ -399,7 +420,10 @@ class _ProfileEditSheetState extends State<_ProfileEditSheet> {
               const SizedBox(height: 12),
               TextField(
                 controller: _nameController,
-                decoration: const InputDecoration(labelText: 'Ad'),
+                decoration: InputDecoration(
+                  labelText: 'Ad',
+                  errorText: _nameError,
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -409,22 +433,36 @@ class _ProfileEditSheetState extends State<_ProfileEditSheet> {
               const SizedBox(height: 12),
               PlayerPositionField(
                 value: _position,
-                onChanged: (value) => setState(() => _position = value),
+                onChanged: (value) => setState(() {
+                  _position = value;
+                  _positionError = null;
+                }),
               ),
+              if (_positionError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, left: 12),
+                  child: Text(
+                    _positionError!,
+                    style: const TextStyle(color: Color(0xFFC24141), fontSize: 12),
+                  ),
+                ),
               const SizedBox(height: 12),
               TextField(
                 controller: _phoneController,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Telefon numarası',
                   hintText: '05xx xxx xx xx',
+                  errorText: _phoneError,
                 ),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 key: ValueKey('visibility-$_phoneVisibility'),
                 initialValue: _phoneVisibility,
-                decoration: const InputDecoration(labelText: 'Numara görünürlüğü'),
+                decoration: const InputDecoration(
+                  labelText: 'Numara görünürlüğü',
+                ),
                 items: const [
                   DropdownMenuItem(value: 'hidden', child: Text('Gizli')),
                   DropdownMenuItem(

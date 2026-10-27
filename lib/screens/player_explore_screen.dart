@@ -12,6 +12,8 @@ import '../theme/app_theme.dart';
 import '../utils/date_format.dart';
 import '../widgets/app_card.dart';
 import '../widgets/async_body.dart';
+import '../widgets/design_system.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/paged_list_view.dart';
 import '../widgets/rise_in.dart';
 
@@ -378,10 +380,13 @@ class _PlayerExploreScreenState extends State<PlayerExploreScreen> {
             isLoading: _page.loading,
             errorMessage: _page.error,
             isEmpty: _page.items.isEmpty,
-            emptyIcon: Icons.groups_outlined,
-            emptyMessage: filtering
-                ? 'Bu süzgeçe uyan, aramada görünen oyuncu yok.'
-                : 'Aramada görünen oyuncu yok. Anahtarı açarak kendini bulunabilir yapabilirsin.',
+            emptyWidget: EmptyState(
+              icon: Icons.groups_outlined,
+              title: filtering ? 'Oyuncu bulunamadı' : 'Takım için oyuncu yok',
+              message: filtering
+                  ? 'Bu süzgeçe uyan, aramada görünen oyuncu yok.'
+                  : 'Aramada görünen oyuncu yok. Anahtarı açarak kendini bulunabilir yapabilirsin.',
+            ),
             onRetry: _reload,
             child: PagedListView(
               motion: MotionKind.pop,
@@ -400,31 +405,38 @@ class _PlayerExploreScreenState extends State<PlayerExploreScreen> {
 
                 final text = Theme.of(context).textTheme;
                 return AppCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: context.palette.mintDeep,
-                      backgroundImage: player.avatarUrl == null
-                          ? null
-                          : NetworkImage(player.avatarUrl!),
-                      child: player.avatarUrl == null
-                          ? Text(
-                              initial,
-                              style: TextStyle(
-                                color: context.palette.onDeep,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            )
-                          : null,
-                    ),
-                    title: Text(player.displayName, style: text.titleMedium),
-                    subtitle: facts.isEmpty
-                        ? null
-                        : Text(facts.join(' • '), style: text.bodyMedium),
-                    trailing: widget.onAdd != null
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: context.palette.mintDeep,
+                        backgroundImage: player.avatarUrl == null
+                            ? null
+                            : NetworkImage(player.avatarUrl!),
+                        child: player.avatarUrl == null
+                            ? Text(
+                                initial,
+                                style: TextStyle(
+                                  color: context.palette.onDeep,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              )
+                            : null,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(player.displayName, style: text.titleMedium),
+                            if (facts.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(facts.join(' · '), style: text.bodyMedium),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      widget.onAdd != null
                         ? _addingPlayerId == player.id
                               ? const SizedBox.square(
                                   dimension: 20,
@@ -451,7 +463,10 @@ class _PlayerExploreScreenState extends State<PlayerExploreScreen> {
                                   ),
                                 )
                         : isMe
-                        ? const _YouChip()
+                        ? const StatusBadge(
+                            label: 'Sen',
+                            tone: StatusTone.positive,
+                          )
                         : IconButton(
                             tooltip: 'Oyuncuyu puanla',
                             onPressed: _ratingPlayerId == null
@@ -466,6 +481,7 @@ class _PlayerExploreScreenState extends State<PlayerExploreScreen> {
                                   )
                                 : const Icon(Icons.star_outline),
                           ),
+                    ],
                   ),
                 );
               },
@@ -473,30 +489,6 @@ class _PlayerExploreScreenState extends State<PlayerExploreScreen> {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _YouChip extends StatelessWidget {
-  const _YouChip();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: context.palette.mint.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: context.palette.mint.withValues(alpha: 0.45)),
-      ),
-      child: Text(
-        'Sen',
-        style: TextStyle(
-          color: context.palette.mint,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
     );
   }
 }

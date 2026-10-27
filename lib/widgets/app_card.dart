@@ -44,16 +44,15 @@ class _AppCardState extends State<AppCard> {
           onPointerCancel: widget.onTap == null
               ? null
               : (_) => setState(() => _pressed = false),
-          child: DecoratedBox(
+            child: DecoratedBox(
             decoration: BoxDecoration(
               color: context.palette.surface,
               borderRadius: radius,
-              border: Border.fromBorderSide(BorderSide(color: context.palette.line)),
               boxShadow: [
                 BoxShadow(
                   color: context.palette.shadow,
                   blurRadius: 18,
-                  offset: Offset(0, 8),
+                  offset: const Offset(0, 8),
                 ),
               ],
             ),

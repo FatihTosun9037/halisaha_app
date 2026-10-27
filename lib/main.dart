@@ -7,4 +7,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ChatPush.prepare();
   runApp(const HalisahaApp());
+  
+
+
+  
 }

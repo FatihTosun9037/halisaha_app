@@ -92,7 +92,11 @@ class _SplashScreenState extends State<SplashScreen>
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [palette.mintDeep, palette.scaffold, palette.ink],
+            colors: [
+              palette.mint.withValues(alpha: 0.16),
+              palette.scaffold,
+              palette.scaffold,
+            ],
           ),
         ),
         child: AnimatedBuilder(
@@ -131,12 +135,13 @@ class _SplashScreenState extends State<SplashScreen>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Transform.scale(
-                          scale: (0.86 +
-                                  0.14 *
-                                      Curves.easeOutBack
-                                          .transform(_intro.value)
-                                          .clamp(0.0, 1.12))
-                              .toDouble(),
+                          scale:
+                              (0.86 +
+                                      0.14 *
+                                          Curves.easeOutBack
+                                              .transform(_intro.value)
+                                              .clamp(0.0, 1.12))
+                                  .toDouble(),
                           child: AnimatedPitchMark(
                             turn: _glow.value,
                             size: 168,
@@ -159,7 +164,7 @@ class _SplashScreenState extends State<SplashScreen>
                                 height: 1.15,
                                 shadows: [
                                   Shadow(
-                                    color: palette.mint.withValues(alpha: 0.55),
+                                    color: palette.gold.withValues(alpha: 0.55),
                                     blurRadius: 18,
                                   ),
                                 ],
@@ -222,10 +227,7 @@ class _GlowOrb extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           gradient: RadialGradient(
-            colors: [
-              color.withValues(alpha: 0.28),
-              color.withValues(alpha: 0),
-            ],
+            colors: [color.withValues(alpha: 0.28), color.withValues(alpha: 0)],
           ),
         ),
       ),

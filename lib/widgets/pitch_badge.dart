@@ -15,9 +15,9 @@ class PitchBadge extends StatelessWidget {
     return CustomPaint(
       size: Size.square(size),
       painter: _PitchBadgePainter(
-        grass: dark ? const Color(0xFF0C3D28) : const Color(0xFF146B3C),
-        stripe: dark ? const Color(0xFF145C3A) : const Color(0xFF1C7A46),
-        line: dark ? palette.mint : const Color(0xFFEFFFF6),
+        grass: dark ? const Color(0xFF06202A) : palette.mintDeep,
+        stripe: dark ? const Color(0xFF0A3340) : const Color(0xFF4E163F),
+        line: palette.gold,
       ),
     );
   }
@@ -69,11 +69,7 @@ class _PitchBadgePainter extends CustomPainter {
       stroke,
     );
     canvas.drawCircle(inner.center, inner.width * 0.16, stroke);
-    canvas.drawCircle(
-      inner.center,
-      size.width * 0.025,
-      Paint()..color = line,
-    );
+    canvas.drawCircle(inner.center, size.width * 0.025, Paint()..color = line);
   }
 
   @override

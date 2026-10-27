@@ -6,12 +6,21 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/nearby_pitch_search.dart';
 import '../theme/app_theme.dart';
 import '../utils/device_location.dart';
+import 'app_card.dart';
 
 class NearbyPitchRail extends StatefulWidget {
-  const NearbyPitchRail({super.key, this.locate, this.loadPitches});
+  const NearbyPitchRail({
+    super.key,
+    this.locate,
+    this.loadPitches,
+    this.scrollable = true,
+  });
 
   final Future<LatLng> Function()? locate;
   final Future<List<NearbyPitch>> Function(LatLng origin)? loadPitches;
+
+  /// Kendi kaydırmasını kullanır. Başka bir listenin içine konunca kapatılır.
+  final bool scrollable;
 
   @override
   State<NearbyPitchRail> createState() => _NearbyPitchRailState();
@@ -75,37 +84,52 @@ class _NearbyPitchRailState extends State<NearbyPitchRail> {
             ],
           ),
         ),
-        SizedBox(
-          height: 168,
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : _error != null
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(_error!, style: TextStyle(color: palette.textSoft)),
-                )
-              : _pitches.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    'Bu çevrede saha bulunamadı. Konum iznini kontrol et.',
-                    style: TextStyle(color: palette.textSoft),
+        if (_loading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 28),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (_error != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(_error!, style: TextStyle(color: palette.textSoft)),
+          )
+        else if (_pitches.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              'Bu çevrede saha bulunamadı. Konum iznini kontrol et.',
+              style: TextStyle(color: palette.textSoft),
+            ),
+          )
+        else if (widget.scrollable)
+          Expanded(
+            child: ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              itemCount: _pitches.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 4),
+              itemBuilder: (context, index) {
+                final pitch = _pitches[index];
+                return _PitchTile(
+                  pitch: pitch,
+                  onTap: () => _openPitch(context, pitch),
+                );
+              },
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              children: [
+                for (final pitch in _pitches)
+                  _PitchTile(
+                    pitch: pitch,
+                    onTap: () => _openPitch(context, pitch),
                   ),
-                )
-              : ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemCount: _pitches.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 12),
-                  itemBuilder: (context, index) {
-                    final pitch = _pitches[index];
-                    return _PitchTile(
-                      pitch: pitch,
-                      onTap: () => _openPitch(context, pitch),
-                    );
-                  },
-                ),
-        ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -130,58 +154,55 @@ class _PitchTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final text = Theme.of(context).textTheme;
-    return SizedBox(
-      width: 156,
-      child: Material(
-        color: palette.surface,
-        elevation: 1,
-        shadowColor: palette.shadow,
-        borderRadius: BorderRadius.circular(16),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(
-                height: 88,
-                width: double.infinity,
-                child: _PitchCover(),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        pitch.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.titleSmall,
+    final location = pitch.area.trim();
+    return AppCard(
+      onTap: onTap,
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: palette.mintSoft,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(Icons.stadium_outlined, color: palette.mint),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(pitch.name, style: text.titleMedium),
+                const SizedBox(height: 4),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(Icons.place_outlined, size: 16, color: palette.muted),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        location.isEmpty ? 'Konum ayrıntısı yok' : location,
+                        style: text.bodyMedium?.copyWith(color: palette.text),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        formatDistance(pitch.distanceMeters),
-                        style: text.labelLarge?.copyWith(
-                          color: palette.mint,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if (pitch.area.isNotEmpty)
-                        Text(
-                          pitch.area,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.bodySmall,
-                        ),
-                    ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  formatDistance(pitch.distanceMeters),
+                  style: text.labelLarge?.copyWith(
+                    color: palette.mint,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+          Icon(Icons.chevron_right, color: palette.muted),
+        ],
       ),
     );
   }
@@ -246,65 +267,6 @@ class _PitchSheet extends StatelessWidget {
         const SnackBar(content: Text('Harita uygulaması açılamadı.')),
       );
     }
-  }
-}
-
-class _PitchCover extends StatelessWidget {
-  const _PitchCover();
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return CustomPaint(
-      painter: _PitchCoverPainter(
-        grass: palette.mintDeep,
-        line: palette.onDeep.withValues(alpha: 0.85),
-        mark: palette.clay,
-      ),
-      child: const SizedBox.expand(),
-    );
-  }
-}
-
-class _PitchCoverPainter extends CustomPainter {
-  const _PitchCoverPainter({
-    required this.grass,
-    required this.line,
-    required this.mark,
-  });
-
-  final Color grass;
-  final Color line;
-  final Color mark;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = grass);
-    final stroke = Paint()
-      ..color = line
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4;
-    final field = Rect.fromLTWH(10, 10, size.width - 20, size.height - 20);
-    canvas.drawRect(field, stroke);
-    canvas.drawLine(
-      Offset(size.width / 2, field.top),
-      Offset(size.width / 2, field.bottom),
-      stroke,
-    );
-    canvas.drawCircle(field.center, 12, stroke);
-    canvas.drawCircle(field.center, 2.2, Paint()..color = line);
-    canvas.drawCircle(
-      Offset(field.center.dx, field.top + 8),
-      5,
-      Paint()..color = mark,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _PitchCoverPainter oldDelegate) {
-    return oldDelegate.grass != grass ||
-        oldDelegate.line != line ||
-        oldDelegate.mark != mark;
   }
 }
 

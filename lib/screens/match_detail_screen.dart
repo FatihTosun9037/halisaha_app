@@ -15,6 +15,7 @@ import '../models/player_profile.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_format.dart';
 import '../utils/phone_number.dart';
+import '../widgets/design_system.dart';
 import '../widgets/lineup_board.dart';
 import '../widgets/match_card.dart';
 import '../widgets/rise_in.dart';
@@ -138,7 +139,8 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
 
   Future<void> _inviteFromContacts() async {
     final contact = await FlutterNativeContactPicker().selectPhoneNumber();
-    final raw = contact?.selectedPhoneNumber ?? contact?.phoneNumbers?.firstOrNull;
+    final raw =
+        contact?.selectedPhoneNumber ?? contact?.phoneNumbers?.firstOrNull;
     if (raw == null || raw.trim().isEmpty) return;
     final phone = normalizePhoneNumber(raw);
     if (phone == null) {
@@ -153,9 +155,8 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     try {
       await _matches.inviteByPhone(_match.id, phone);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Davet kaydedildi.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Davet kaydedildi.')));
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -431,6 +432,11 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
                     ),
                   ),
                   const SizedBox(height: 12),
+                  StatusBadge(
+                    label: matchStatus(_match).$1,
+                    tone: matchStatus(_match).$2,
+                  ),
+                  const SizedBox(height: 12),
                   _InfoRow(
                     icon: Icons.place,
                     label: _match.location,
@@ -574,11 +580,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
               ),
             ),
           const SizedBox(height: 4),
-          RiseIn(
-            index: 1,
-            kind: MotionKind.rise,
-            child: _participantCard(),
-          ),
+          RiseIn(index: 1, kind: MotionKind.rise, child: _participantCard()),
           const SizedBox(height: 16),
           if (hasLocation && latLng != null)
             Card(
@@ -663,7 +665,11 @@ class _InfoRow extends StatelessWidget {
         child: Row(
           children: [
             mark ??
-                Icon(icon ?? Icons.circle, color: context.palette.muted, size: 18),
+                Icon(
+                  icon ?? Icons.circle,
+                  color: context.palette.muted,
+                  size: 18,
+                ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
@@ -672,7 +678,7 @@ class _InfoRow extends StatelessWidget {
               ),
             ),
             if (onTap != null)
-              Icon(Icons.open_in_new, color: context.palette.sky, size: 16),
+              Icon(Icons.open_in_new, color: context.palette.mint, size: 16),
           ],
         ),
       ),

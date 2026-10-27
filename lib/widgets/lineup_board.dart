@@ -41,9 +41,7 @@ class LineupBoard extends StatelessWidget {
           editable: editable,
           onClear: editable
               ? (userId) {
-                  onChanged?.call(
-                    clearPlacement(slots: slots, userId: userId),
-                  );
+                  onChanged?.call(clearPlacement(slots: slots, userId: userId));
                 }
               : null,
         ),
@@ -54,12 +52,17 @@ class LineupBoard extends StatelessWidget {
             builder: (context, constraints) {
               return DecoratedBox(
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1B7A3A),
+                  color: Color.alphaBlend(
+                    context.palette.mint.withValues(alpha: 0.42),
+                    context.palette.ink,
+                  ),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Stack(
                   children: [
-                    const Positioned.fill(child: _PitchMarks()),
+                    Positioned.fill(
+                      child: _PitchMarks(line: context.palette.gold),
+                    ),
                     for (final role in roles)
                       _RoleMarker(
                         role: role,
@@ -192,7 +195,9 @@ class _RoleMarker extends StatelessWidget {
       left: (role.x * width - size / 2).clamp(0, width - size),
       top: (role.y * height - size / 2).clamp(0, height - size),
       child: DragTarget<String>(
-        onAcceptWithDetails: editable ? (details) => onAccept(details.data) : null,
+        onAcceptWithDetails: editable
+            ? (details) => onAccept(details.data)
+            : null,
         builder: (context, candidate, rejected) {
           final highlighted = candidate.isNotEmpty;
           return Column(
@@ -297,7 +302,7 @@ class _PlayerToken extends StatelessWidget {
         else
           Text(
             slot.label,
-            style: TextStyle(color: context.palette.text, fontSize: 12),
+            style: TextStyle(color: context.palette.onDeep, fontSize: 12),
           ),
       ],
     );
@@ -305,10 +310,7 @@ class _PlayerToken extends StatelessWidget {
     if (!editable) return chip;
     return Draggable<String>(
       data: slot.userId,
-      feedback: Material(
-        color: Colors.transparent,
-        child: avatar,
-      ),
+      feedback: Material(color: Colors.transparent, child: avatar),
       childWhenDragging: Opacity(opacity: 0.35, child: chip),
       child: chip,
     );
@@ -316,19 +318,25 @@ class _PlayerToken extends StatelessWidget {
 }
 
 class _PitchMarks extends StatelessWidget {
-  const _PitchMarks();
+  const _PitchMarks({required this.line});
+
+  final Color line;
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(painter: _PitchPainter());
+    return CustomPaint(painter: _PitchPainter(line: line));
   }
 }
 
 class _PitchPainter extends CustomPainter {
+  const _PitchPainter({required this.line});
+
+  final Color line;
+
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white24
+      ..color = line.withValues(alpha: 0.85)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
     canvas.drawRect((Offset.zero & size).deflate(8), paint);
@@ -357,5 +365,6 @@ class _PitchPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _PitchPainter oldDelegate) =>
+      oldDelegate.line != line;
 }

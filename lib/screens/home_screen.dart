@@ -4,17 +4,30 @@ import '../data/list_page.dart';
 import '../data/repository_exception.dart';
 import '../data/match_repository.dart';
 import '../models/match_listing.dart';
+import '../utils/date_format.dart';
 import '../widgets/async_body.dart';
+import '../widgets/design_system.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/match_card.dart';
 import '../widgets/paged_list_view.dart';
-import '../widgets/rise_in.dart';
 import 'create_match_screen.dart';
 import 'match_detail_screen.dart';
 
+enum _ReservationSort { soonest, spots }
+
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.repository});
+  const HomeScreen({
+    super.key,
+    this.repository,
+    this.refreshToken = 0,
+    this.calendarToken = 0,
+    this.onChanged,
+  });
 
   final MatchRepository? repository;
+  final int refreshToken;
+  final int calendarToken;
+  final VoidCallback? onChanged;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -22,14 +35,54 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late final MatchRepository _repository;
+  final _searchController = TextEditingController();
   var _page = PagedSnapshot<MatchListing>.initial();
   String? _busyMatchId;
+  var _calendar = false;
+  var _sort = _ReservationSort.soonest;
+  late int _seenCalendarToken;
 
   @override
   void initState() {
     super.initState();
     _repository = widget.repository ?? MatchRepository();
+    _seenCalendarToken = widget.calendarToken;
+    _calendar = widget.calendarToken > 0;
+    _searchController.addListener(() => setState(() {}));
     _reload();
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshToken != oldWidget.refreshToken) _reload();
+    if (widget.calendarToken != _seenCalendarToken) {
+      _seenCalendarToken = widget.calendarToken;
+      _calendar = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<MatchListing> get _visible {
+    final query = _searchController.text.trim().toLowerCase();
+    final items = [..._page.items];
+    if (query.isNotEmpty) {
+      items.retainWhere((match) {
+        return match.title.toLowerCase().contains(query) ||
+            match.location.toLowerCase().contains(query);
+      });
+    }
+    if (_calendar || _sort == _ReservationSort.soonest) {
+      items.sort((a, b) => a.startsAt.compareTo(b.startsAt));
+    } else {
+      items.sort((a, b) => b.spotsLeft.compareTo(a.spotsLeft));
+    }
+    return items;
   }
 
   Future<void> _reload() async {
@@ -71,15 +124,18 @@ class _HomeScreenState extends State<HomeScreen> {
     final failed = next.fail(message, more: more);
     setState(() => _page = failed);
     if (failed.items.isEmpty) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _createMatch() async {
-    final created = await Navigator.of(
-      context,
-    ).push<bool>(MaterialPageRoute(builder: (_) => const CreateMatchScreen()));
-    if (created == true) {
+    final created = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const CreateMatchScreen()),
+    );
+    if (created == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Rezervasyon kaydedildi.')),
+      );
+      widget.onChanged?.call();
       await _reload();
     }
   }
@@ -88,25 +144,46 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => _busyMatchId = match.id);
     try {
       await _repository.joinMatch(match.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Maça katıldın.')),
+      );
+      widget.onChanged?.call();
       await _reload();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(userVisibleError(error))));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(userVisibleError(error))),
+      );
     } finally {
       if (mounted) setState(() => _busyMatchId = null);
     }
   }
 
   Future<void> _leave(MatchListing match) async {
+    final confirmed = await confirmAction(
+      context,
+      title: 'Maçtan ayrıl',
+      message: 'Bu rezervasyondaki yerin kapanır.',
+      confirmLabel: 'Ayrıl',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+
     setState(() => _busyMatchId = match.id);
     try {
       await _repository.leaveMatch(match.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Maçtan ayrıldın.')),
+      );
+      widget.onChanged?.call();
       await _reload();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(userVisibleError(error))));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(userVisibleError(error))),
+      );
     } finally {
       if (mounted) setState(() => _busyMatchId = null);
     }
@@ -120,63 +197,193 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _deleteMatch(MatchListing match) async {
-    if (match.organizerId != _repository.currentUserId) {
-      return;
-    }
+    if (match.organizerId != _repository.currentUserId) return;
+
+    final confirmed = await confirmAction(
+      context,
+      title: 'İlanı sil',
+      message: 'Bu rezervasyon kalıcı olarak silinir.',
+      confirmLabel: 'Sil',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
 
     setState(() => _busyMatchId = match.id);
     try {
       await _repository.deleteMatch(match.id);
+      widget.onChanged?.call();
       await _reload();
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('İlan silindi.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('İlan silindi.')),
+      );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(userVisibleError(error))));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(userVisibleError(error))),
+      );
     } finally {
       if (mounted) setState(() => _busyMatchId = null);
     }
   }
 
+  bool _newDay(List<MatchListing> items, int index) {
+    if (!_calendar || index == 0) return _calendar && index == 0;
+    final previous = items[index - 1].startsAt;
+    final current = items[index].startsAt;
+    return previous.year != current.year ||
+        previous.month != current.month ||
+        previous.day != current.day;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final visible = _visible;
+    final searching = _searchController.text.trim().isNotEmpty;
+    final wide = MediaQuery.sizeOf(context).width >= wideLayoutBreakpoint;
+
     return Scaffold(
-      floatingActionButton: BounceIn(
-        child: FloatingActionButton.extended(
-          onPressed: _createMatch,
-          icon: const Icon(Icons.add),
-          label: const Text('Etkinlik oluştur'),
-        ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _createMatch,
+        icon: const Icon(Icons.add),
+        label: const Text('Yeni rezervasyon'),
       ),
-      body: AsyncBody(
-        isLoading: _page.loading,
-        errorMessage: _page.error,
-        isEmpty: _page.items.isEmpty,
-        emptyMessage: 'Henüz maç ilanı yok. İlk ilanı sen oluştur.',
-        emptyIcon: Icons.sports_soccer_outlined,
-        onRetry: _reload,
-        child: PagedListView(
-          itemCount: _page.items.length,
-          hasMore: _page.hasMore,
-          loadingMore: _page.loadingMore,
-          onRefresh: _reload,
-          onLoadMore: _loadMore,
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-          itemBuilder: (context, index) {
-            final match = _page.items[index];
-            return MatchCard(
-              match: match,
-              currentUserId: _repository.currentUserId,
-              busy: _busyMatchId == match.id,
-              onJoin: () => _join(match),
-              onLeave: () => _leave(match),
-              onDelete: () => _deleteMatch(match),
-              onTap: () => _openDetail(match),
-            );
-          },
-        ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Column(
+              children: [
+                TextField(
+                  controller: _searchController,
+                  textInputAction: TextInputAction.search,
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    hintText: 'Maç veya saha ara',
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(value: false, label: Text('Liste')),
+                          ButtonSegment(value: true, label: Text('Takvim')),
+                        ],
+                        selected: {_calendar},
+                        onSelectionChanged: (value) {
+                          setState(() => _calendar = value.first);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    PopupMenuButton<_ReservationSort>(
+                      tooltip: 'Sırala',
+                      initialValue: _sort,
+                      onSelected: (value) => setState(() => _sort = value),
+                      itemBuilder: (context) => const [
+                        PopupMenuItem(
+                          value: _ReservationSort.soonest,
+                          child: Text('Yakın tarih'),
+                        ),
+                        PopupMenuItem(
+                          value: _ReservationSort.spots,
+                          child: Text('Boş yer'),
+                        ),
+                      ],
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                        child: Icon(Icons.swap_vert_rounded),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (wide && visible.isNotEmpty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(32, 0, 32, 4),
+              child: Row(
+                children: [
+                  Expanded(flex: 3, child: Text('Maç')),
+                  Expanded(flex: 2, child: Text('Tarih')),
+                  Expanded(flex: 2, child: Text('Saha')),
+                  SizedBox(width: 220),
+                ],
+              ),
+            ),
+          Expanded(
+            child: AsyncBody(
+              isLoading: _page.loading,
+              errorMessage: _page.error,
+              isEmpty: _page.items.isEmpty,
+              emptyIcon: Icons.event_available_outlined,
+              emptyWidget: EmptyState(
+                icon: Icons.event_available_outlined,
+                title: 'Henüz rezervasyon yok',
+                message: 'İlk maçı planlayarak saha ve saati ayır.',
+                action: FilledButton.icon(
+                  onPressed: _createMatch,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Yeni rezervasyon'),
+                ),
+              ),
+              onRetry: _reload,
+              child: visible.isEmpty
+                  ? EmptyState(
+                      icon: Icons.search_off_rounded,
+                      title: 'Sonuç yok',
+                      message: searching
+                          ? 'Bu aramayla eşleşen rezervasyon yok.'
+                          : 'Gösterilecek rezervasyon yok.',
+                      action: _page.hasMore
+                          ? TextButton(
+                              onPressed: _loadMore,
+                              child: const Text('Daha fazla yükle'),
+                            )
+                          : null,
+                    )
+                  : PagedListView(
+                      itemCount: visible.length,
+                      hasMore: _page.hasMore,
+                      loadingMore: _page.loadingMore,
+                      onRefresh: _reload,
+                      onLoadMore: _loadMore,
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                      itemBuilder: (context, index) {
+                        final match = visible[index];
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (_newDay(visible, index))
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8, top: 4),
+                                child: Text(
+                                  formatMatchDay(match.startsAt),
+                                  style: Theme.of(context).textTheme.titleMedium,
+                                ),
+                              ),
+                            MatchCard(
+                              match: match,
+                              currentUserId: _repository.currentUserId,
+                              busy: _busyMatchId == match.id,
+                              wide: wide,
+                              onJoin: () => _join(match),
+                              onLeave: () => _leave(match),
+                              onDelete: () => _deleteMatch(match),
+                              onTap: () => _openDetail(match),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+            ),
+          ),
+        ],
       ),
     );
   }

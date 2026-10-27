@@ -35,6 +35,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   late final TextEditingController _locationController;
   late final TextEditingController _phoneController;
   String? _position;
+  String? _nameError;
+  String? _positionError;
+  String? _phoneError;
   var _saving = false;
 
   @override
@@ -70,10 +73,16 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       position: position,
       phoneNumber: phoneNumber,
     );
-    if (message != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-      return;
-    }
+    setState(() {
+      _nameError = displayName.length < 2 ? 'Ad en az 2 karakter olmalı.' : null;
+      _positionError = isPlayerPosition(position)
+          ? null
+          : 'Listeden bir mevki seçin.';
+      _phoneError = normalizePhoneNumber(phoneNumber) == null
+          ? 'Geçerli bir numara girin. Örnek: 05123456789.'
+          : null;
+    });
+    if (message != null) return;
 
     setState(() => _saving = true);
     try {
@@ -95,15 +104,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [context.palette.mintDeep, context.palette.scaffold, context.palette.ink],
-          ),
-        ),
-        child: SafeArea(
+      body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
@@ -133,7 +134,10 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     TextField(
                       controller: _nameController,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(labelText: 'Ad'),
+                      decoration: InputDecoration(
+                        labelText: 'Ad',
+                        errorText: _nameError,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -147,15 +151,30 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                     const SizedBox(height: 12),
                     PlayerPositionField(
                       value: _position,
-                      onChanged: (value) => setState(() => _position = value),
+                      onChanged: (value) => setState(() {
+                        _position = value;
+                        _positionError = null;
+                      }),
                     ),
+                    if (_positionError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6, left: 12),
+                        child: Text(
+                          _positionError!,
+                          style: const TextStyle(
+                            color: Color(0xFFC24141),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: _phoneController,
                       keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'Telefon numarası',
                         hintText: '05xx xxx xx xx',
+                        errorText: _phoneError,
                       ),
                     ),
                     const SizedBox(height: 24),
@@ -174,7 +193,6 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             ),
           ),
         ),
-      ),
     );
   }
 }

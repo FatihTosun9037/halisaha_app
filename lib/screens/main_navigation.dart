@@ -11,9 +11,12 @@ import '../widgets/motion_nav_bar.dart';
 import '../widgets/motion_pages.dart';
 import '../widgets/rise_in.dart';
 import 'chat_notifications_screen.dart';
-import 'discover_screen.dart';
+import 'create_match_screen.dart';
+import 'dashboard_screen.dart';
+import 'field_search_screen.dart';
 import 'home_screen.dart';
 import 'match_chat_screen.dart';
+import 'player_explore_screen.dart';
 import 'profile_screen.dart';
 
 class MainNavigation extends StatefulWidget {
@@ -27,6 +30,9 @@ class _MainNavigationState extends State<MainNavigation>
     with WidgetsBindingObserver {
   int _currentIndex = 0;
   final _visited = <int>{0};
+  var _refreshToken = 0;
+  var _dashboardToken = 0;
+  var _calendarToken = 0;
   final _alerts = ChatNotificationRepository();
   StreamSubscription<ChatNotification>? _alertSubscription;
   var _unread = 0;
@@ -119,9 +125,43 @@ class _MainNavigationState extends State<MainNavigation>
   }
 
   static const homeLabel = 'Ana Sayfa';
-  static const exploreLabel = 'Keşfet';
+  static const reservationsLabel = 'Rezervasyonlar';
+  static const fieldsLabel = 'Sahalar';
+  static const teamsLabel = 'Takımlar';
   static const profileLabel = 'Profil';
-  static const labels = [homeLabel, exploreLabel, profileLabel];
+  static const labels = [
+    homeLabel,
+    reservationsLabel,
+    fieldsLabel,
+    teamsLabel,
+    profileLabel,
+  ];
+
+  void _openTab(int index, {bool calendar = false}) {
+    setState(() {
+      _currentIndex = index;
+      _visited.add(index);
+      if (calendar) _calendarToken++;
+    });
+  }
+
+  Future<void> _createReservation() async {
+    final created = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => const CreateMatchScreen()),
+    );
+    if (created != true || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Rezervasyon kaydedildi.')),
+    );
+    setState(() {
+      _refreshToken++;
+      _dashboardToken++;
+    });
+  }
+
+  void _refreshDashboard() {
+    setState(() => _dashboardToken++);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -140,29 +180,60 @@ class _MainNavigationState extends State<MainNavigation>
           ),
         ],
       ),
-      body: MotionPages(
-        index: _currentIndex,
-        motions: const [MotionKind.rise, MotionKind.sweep, MotionKind.pop],
-        children: [
-          const HomeScreen(),
-          _visited.contains(1)
-              ? const DiscoverScreen()
-              : const SizedBox.shrink(),
-          _visited.contains(2)
-              ? const ProfileScreen()
-              : const SizedBox.shrink(),
-        ],
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: MotionPages(
+            index: _currentIndex,
+            motions: const [
+              MotionKind.rise,
+              MotionKind.sweep,
+              MotionKind.drift,
+              MotionKind.pop,
+              MotionKind.rise,
+            ],
+            children: [
+              DashboardScreen(
+                refreshToken: _dashboardToken,
+                onCreate: _createReservation,
+                onOpenReservations: () => _openTab(1),
+                onOpenCalendar: () => _openTab(1, calendar: true),
+                onOpenFields: () => _openTab(2),
+                onOpenPlayers: () => _openTab(3),
+              ),
+              _visited.contains(1)
+                  ? HomeScreen(
+                      refreshToken: _refreshToken,
+                      calendarToken: _calendarToken,
+                      onChanged: _refreshDashboard,
+                    )
+                  : const SizedBox.shrink(),
+              _visited.contains(2)
+                  ? const FieldSearchScreen()
+                  : const SizedBox.shrink(),
+              _visited.contains(3)
+                  ? const PlayerExploreScreen()
+                  : const SizedBox.shrink(),
+              _visited.contains(4)
+                  ? const ProfileScreen()
+                  : const SizedBox.shrink(),
+            ],
+          ),
+        ),
       ),
       bottomNavigationBar: MotionNavBar(
         index: _currentIndex,
-        onTap: (index) => setState(() {
-          _currentIndex = index;
-          _visited.add(index);
-        }),
+        onTap: _openTab,
         items: const [
-          MotionNavItem(icon: Icons.home_rounded, label: homeLabel),
-          MotionNavItem(icon: Icons.explore_rounded, label: exploreLabel),
-          MotionNavItem(icon: Icons.person_rounded, label: profileLabel),
+          MotionNavItem(icon: Icons.home_rounded, label: 'Ana Sayfa'),
+          MotionNavItem(
+            icon: Icons.calendar_month_rounded,
+            label: 'Rezervasyon',
+          ),
+          MotionNavItem(icon: Icons.stadium_outlined, label: 'Sahalar'),
+          MotionNavItem(icon: Icons.groups_rounded, label: 'Takımlar'),
+          MotionNavItem(icon: Icons.person_rounded, label: 'Profil'),
         ],
       ),
     );

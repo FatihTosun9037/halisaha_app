@@ -10,7 +10,9 @@ import '../theme/app_theme.dart';
 import 'field_detail_screen.dart';
 import '../widgets/app_card.dart';
 import '../widgets/async_body.dart';
+import '../widgets/design_system.dart';
 import '../widgets/nearby_pitch_rail.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/paged_list_view.dart';
 import '../widgets/rise_in.dart';
 
@@ -105,11 +107,117 @@ class _FieldSearchScreenState extends State<FieldSearchScreen> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
+  Widget _fieldCard(FieldVenue field, int index) {
+    final text = Theme.of(context).textTheme;
+    return AppCard(
+      onTap: () async {
+        final updated = await Navigator.of(context).push<FieldVenue>(
+          MaterialPageRoute(
+            builder: (_) => FieldDetailScreen(field: field),
+          ),
+        );
+        if (updated == null || !mounted) return;
+        setState(() {
+          final items = [..._page.items];
+          items[index] = updated;
+          _page = PagedSnapshot(
+            items: items,
+            hasMore: _page.hasMore,
+            generation: _page.generation,
+          );
+        });
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(field.name, style: text.titleMedium),
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.place_outlined,
+                size: 16,
+                color: context.palette.muted,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  field.location,
+                  style: text.bodyMedium?.copyWith(color: context.palette.text),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  field.rating <= 0
+                      ? '${field.hourlyFee}/saat'
+                      : '${field.rating.toStringAsFixed(1)} puan · ${field.hourlyFee}/saat',
+                  style: text.bodyMedium,
+                ),
+              ),
+              StatusBadge(
+                label: field.isOpen ? 'Açık' : 'Kapalı',
+                tone: field.isOpen ? StatusTone.positive : StatusTone.danger,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _registeredFields() {
+    if (_page.loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 24),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_page.error != null) {
+      return EmptyState(
+        icon: Icons.cloud_off_outlined,
+        title: 'Sahalar açılamadı',
+        message: _page.error!,
+        action: FilledButton(
+          onPressed: _reload,
+          child: const Text('Yeniden dene'),
+        ),
+      );
+    }
+    if (_page.items.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Text(
+          'Kayıtlı saha henüz yok.',
+          style: TextStyle(color: context.palette.muted),
+        ),
+      );
+    }
+    return Column(
+      children: [
+        for (var index = 0; index < _page.items.length; index++)
+          _fieldCard(_page.items[index], index),
+        if (_page.hasMore)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: _page.loadingMore ? null : _loadMore,
+              child: Text(_page.loadingMore ? 'Yükleniyor...' : 'Daha fazla saha'),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final query = _queryController.text.trim();
     final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
 
     return Column(
       children: [
@@ -123,68 +231,49 @@ class _FieldSearchScreenState extends State<FieldSearchScreen> {
             ),
           ),
         ),
-        if (query.isEmpty) const NearbyPitchRail(),
         Expanded(
-          child: AsyncBody(
-            isLoading: _page.loading,
-            errorMessage: _page.error,
-            isEmpty: _page.items.isEmpty,
-            emptyIcon: Icons.stadium_outlined,
-            emptyMessage: query.isEmpty
-                ? 'Henüz saha kaydı yok.'
-                : 'Aramanızla eşleşen saha yok.',
-            onRetry: _reload,
-            child: PagedListView(
-              motion: MotionKind.sweep,
-              itemCount: _page.items.length,
-              hasMore: _page.hasMore,
-              loadingMore: _page.loadingMore,
-              onRefresh: _reload,
-              onLoadMore: _loadMore,
-              itemBuilder: (context, index) {
-                final field = _page.items[index];
-                return AppCard(
-                  onTap: () async {
-                    final updated = await Navigator.of(context).push<FieldVenue>(
-                      MaterialPageRoute(
-                        builder: (_) => FieldDetailScreen(field: field),
+          child: query.isEmpty
+              ? RefreshIndicator(
+                  onRefresh: _reload,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.only(bottom: 24),
+                    children: [
+                      const NearbyPitchRail(scrollable: false),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                        child: Text('Kayıtlı sahalar', style: text.titleMedium),
                       ),
-                    );
-                    if (updated == null || !mounted) return;
-                    setState(() {
-                      final items = [..._page.items];
-                      items[index] = updated;
-                      _page = PagedSnapshot(
-                        items: items,
-                        hasMore: _page.hasMore,
-                        generation: _page.generation,
-                      );
-                    });
-                  },
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: _registeredFields(),
+                      ),
+                    ],
                   ),
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: context.palette.mintDeep,
-                      child: Icon(Icons.stadium, color: context.palette.onDeep),
-                    ),
-                    title: Text(field.name, style: text.titleMedium),
-                    subtitle: Text(
-                      '${field.location}\nPuan: ${field.rating}  •  ${field.hourlyFee}/saat',
-                      style: text.bodyMedium,
-                    ),
-                    isThreeLine: true,
-                    trailing: Icon(
-                      field.isOpen ? Icons.check_circle : Icons.cancel,
-                      color: field.isOpen ? context.palette.mint : scheme.error,
-                    ),
+                )
+              : AsyncBody(
+                  isLoading: _page.loading,
+                  errorMessage: _page.error,
+                  isEmpty: _page.items.isEmpty,
+                  emptyIcon: Icons.stadium_outlined,
+                  emptyWidget: const EmptyState(
+                    icon: Icons.stadium_outlined,
+                    title: 'Saha bulunamadı',
+                    message: 'Aramanızla eşleşen saha yok. Farklı bir ad deneyin.',
                   ),
-                );
-              },
-            ),
-          ),
+                  onRetry: _reload,
+                  child: PagedListView(
+                    motion: MotionKind.sweep,
+                    itemCount: _page.items.length,
+                    hasMore: _page.hasMore,
+                    loadingMore: _page.loadingMore,
+                    onRefresh: _reload,
+                    onLoadMore: _loadMore,
+                    itemBuilder: (context, index) {
+                      return _fieldCard(_page.items[index], index);
+                    },
+                  ),
+                ),
         ),
       ],
     );

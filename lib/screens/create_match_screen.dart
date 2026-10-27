@@ -7,6 +7,7 @@ import '../data/nearby_pitch_search.dart';
 import '../data/repository_exception.dart';
 import '../models/field_venue.dart';
 import '../models/match_listing.dart';
+import '../widgets/app_card.dart';
 import '../widgets/player_position_field.dart';
 import '../theme/app_theme.dart';
 import '../utils/device_location.dart';
@@ -50,13 +51,21 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
   bool _gettingLocation = false;
   bool _findingNearest = false;
   bool _resolvingAddress = false;
+  String? _dateError;
 
   @override
   void initState() {
     super.initState();
     _matches = widget._matchRepository ?? MatchRepository();
     _fields = widget._fieldRepository ?? FieldRepository();
+    _titleController.addListener(_refreshDraft);
+    _locationController.addListener(_refreshDraft);
+    _feeController.addListener(_refreshDraft);
     _loadVenues();
+  }
+
+  void _refreshDraft() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadVenues() async {
@@ -84,20 +93,35 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
     super.dispose();
   }
 
-  Future<void> _pickDateTime() async {
+  Future<void> _pickDate() async {
     final now = DateTime.now();
+    final initial = _startsAt ?? now.add(const Duration(hours: 2));
     final date = await showDatePicker(
       context: context,
       locale: const Locale('tr', 'TR'),
       helpText: 'Tarih seç',
       cancelText: 'Vazgeç',
       confirmText: 'Tamam',
-      initialDate: now.add(const Duration(hours: 2)),
-      firstDate: now,
+      initialDate: initial.isBefore(now) ? now : initial,
+      firstDate: DateTime(now.year, now.month, now.day),
       lastDate: now.add(const Duration(days: 365)),
     );
     if (date == null || !mounted) return;
+    final previous = _startsAt;
+    setState(() {
+      _startsAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        previous?.hour ?? 20,
+        previous?.minute ?? 0,
+      );
+      _dateError = null;
+    });
+  }
 
+  Future<void> _pickTime() async {
+    final now = DateTime.now();
     final time = await showTimePicker(
       context: context,
       helpText: 'Saat seç',
@@ -105,7 +129,9 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
       confirmText: 'Tamam',
       hourLabelText: 'Saat',
       minuteLabelText: 'Dakika',
-      initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 2))),
+      initialTime: TimeOfDay.fromDateTime(
+        _startsAt ?? now.add(const Duration(hours: 2)),
+      ),
       builder: (context, child) {
         return MediaQuery(
           data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
@@ -114,15 +140,33 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
       },
     );
     if (time == null || !mounted) return;
-
+    final base = _startsAt ?? DateTime(now.year, now.month, now.day);
+    var candidate = DateTime(
+      base.year,
+      base.month,
+      base.day,
+      time.hour,
+      time.minute,
+    );
+    if (_startsAt == null && !candidate.isAfter(now)) {
+      candidate = candidate.add(const Duration(days: 1));
+    }
     setState(() {
-      _startsAt = DateTime(
-        date.year,
-        date.month,
-        date.day,
-        time.hour,
-        time.minute,
-      );
+      _startsAt = candidate;
+      _dateError = null;
+    });
+  }
+
+  void _applyHour(int hour) {
+    final now = DateTime.now();
+    final base = _startsAt ?? DateTime(now.year, now.month, now.day);
+    var candidate = DateTime(base.year, base.month, base.day, hour);
+    if (_startsAt == null && !candidate.isAfter(now)) {
+      candidate = candidate.add(const Duration(days: 1));
+    }
+    setState(() {
+      _startsAt = candidate;
+      _dateError = null;
     });
   }
 
@@ -246,8 +290,7 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     if (_startsAt == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Maç tarihini seçin.')));
+      setState(() => _dateError = 'Tarih ve saati seçin.');
       return;
     }
 
@@ -313,18 +356,88 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
     );
   }
 
+  Widget _choiceTile({
+    required String label,
+    required String value,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: context.palette.sky,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 16, color: context.palette.mint),
+                  const SizedBox(width: 6),
+                  Text(label, style: TextStyle(color: context.palette.muted)),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                value,
+                style: TextStyle(
+                  color: context.palette.text,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _summaryRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 88,
+            child: Text(label, style: TextStyle(color: context.palette.muted)),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                color: context.palette.text,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final startsAt = _startsAt;
+    final selectedVenue = _locationController.text;
     return Scaffold(
-      appBar: AppBar(title: const Text('Etkinlik oluştur')),
+      appBar: AppBar(title: const Text('Yeni rezervasyon')),
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
           children: [
-            _sectionTitle('Etkinlik bilgileri'),
-            _labeledField(
-              'Etkinlik tipi',
+            AppCard(
+              margin: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _sectionTitle('Etkinlik'),
+                  _labeledField(
+                    'Etkinlik tipi',
               DropdownButtonFormField<String>(
                 key: ValueKey('audience-$_audience'),
                 initialValue: _audience,
@@ -352,44 +465,66 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
                 },
               ),
             ),
-            const SizedBox(height: 16),
-            _sectionTitle('Konum ve zaman'),
+                  const SizedBox(height: 16),
+                ],
+              ),
+            ),
+            AppCard(
+              margin: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+            _sectionTitle('Saha ve zaman'),
             if (_venues.isNotEmpty) ...[
-              _labeledField(
-                'Kayıtlı saha',
-                DropdownButtonFormField<String>(
-                  initialValue: '',
-                  decoration: const InputDecoration(hintText: 'Saha seçin'),
-                  items: [
-                    const DropdownMenuItem(
-                      value: '',
-                      child: Text('Serbest konum yaz'),
-                    ),
-                    ..._venues.map(
-                      (venue) => DropdownMenuItem(
-                        value: '${venue.name} — ${venue.location}',
-                        child: Text('${venue.name} — ${venue.location}'),
+              SizedBox(
+                height: 96,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _venues.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) {
+                    final venue = _venues[index];
+                    final label = '${venue.name} — ${venue.location}';
+                    final selected = selectedVenue == label;
+                    return Material(
+                      color: selected
+                          ? context.palette.mintSoft
+                          : context.palette.sky,
+                      borderRadius: BorderRadius.circular(14),
+                      child: InkWell(
+                        onTap: () => setState(() => _applyVenue(venue)),
+                        borderRadius: BorderRadius.circular(14),
+                        child: SizedBox(
+                          width: 180,
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  venue.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  venue.location,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: context.palette.muted,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
-                  onChanged: (value) {
-                    if (value == null || value.isEmpty) return;
-                    FieldVenue? venue;
-                    for (final item in _venues) {
-                      if ('${item.name} — ${item.location}' == value) {
-                        venue = item;
-                        break;
-                      }
-                    }
-                    setState(() {
-                      if (venue == null) {
-                        _locationController.text = value;
-                        _latitude = null;
-                        _longitude = null;
-                      } else {
-                        _applyVenue(venue);
-                      }
-                    });
+                    );
                   },
                 ),
               ),
@@ -474,19 +609,84 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
                 style: TextStyle(color: context.palette.textSoft),
               ),
             ],
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-              leading: Icon(Icons.event, color: context.palette.clay),
-              title: const Text('Maç tarihi ve saati'),
-              subtitle: Text(
-                _startsAt == null
-                    ? 'Henüz seçilmedi'
-                    : formatMatchDate(_startsAt!),
+            Row(
+              children: [
+                Expanded(
+                  child: _choiceTile(
+                    label: 'Tarih',
+                    value: startsAt == null
+                        ? 'Seç'
+                        : formatMatchDay(startsAt),
+                    icon: Icons.calendar_today_outlined,
+                    onTap: _pickDate,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _choiceTile(
+                    label: 'Saat',
+                    value: startsAt == null
+                        ? 'Seç'
+                        : formatMatchClock(startsAt),
+                    icon: Icons.schedule_rounded,
+                    onTap: _pickTime,
+                  ),
+                ),
+              ],
+            ),
+            if (_dateError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _dateError!,
+                style: const TextStyle(color: Color(0xFFC24141), fontSize: 12),
               ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: _pickDateTime,
+            ],
+            const SizedBox(height: 12),
+            Text(
+              'Sık kullanılan saatler',
+              style: TextStyle(
+                color: context.palette.text,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Öneridir. Sahanın dolu saatleri bu listede görünmez.',
+              style: TextStyle(color: context.palette.muted, fontSize: 13),
             ),
             const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final hour in [18, 19, 20, 21, 22, 23])
+                  ChoiceChip(
+                    label: Text('${hour.toString().padLeft(2, '0')}:00'),
+                    selected:
+                        startsAt != null &&
+                        startsAt.hour == hour &&
+                        startsAt.minute == 0,
+                    onSelected: (_) => _applyHour(hour),
+                    selectedColor: context.palette.mint,
+                    labelStyle: TextStyle(
+                      color: startsAt != null &&
+                              startsAt.hour == hour &&
+                              startsAt.minute == 0
+                          ? context.palette.onMint
+                          : context.palette.text,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+              ],
+            ),
+                ],
+              ),
+            ),
+            AppCard(
+              margin: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
             _sectionTitle('Kadro ve ücret'),
             _labeledField(
               'Kadro',
@@ -525,15 +725,67 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
                 decoration: const InputDecoration(hintText: 'Örn. 150 TL'),
               ),
             ),
-            const SizedBox(height: 24),
+                ],
+              ),
+            ),
+            AppCard(
+              margin: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _sectionTitle('Özet'),
+                  _summaryRow(
+                    'Başlık',
+                    _titleController.text.trim().isEmpty
+                        ? 'Henüz yok'
+                        : _titleController.text.trim(),
+                  ),
+                  _summaryRow(
+                    'Saha',
+                    _locationController.text.trim().isEmpty
+                        ? 'Henüz yok'
+                        : _locationController.text.trim(),
+                  ),
+                  _summaryRow(
+                    'Zaman',
+                    startsAt == null ? 'Seçilmedi' : formatMatchDate(startsAt),
+                  ),
+                  _summaryRow(
+                    'Kadro',
+                    '${formatLabel(_format)} · ${matchAudiences[_audience] ?? 'Genel'}',
+                  ),
+                  _summaryRow(
+                    'Ücret',
+                    _feeController.text.trim().isEmpty
+                        ? 'Belirtilmedi'
+                        : _feeController.text.trim(),
+                  ),
+                ],
+              ),
+            ),
             FilledButton(
               onPressed: _saving || _resolvingAddress ? null : _submit,
-              child: Text(
-                _saving
-                    ? 'Kaydediliyor...'
-                    : _resolvingAddress
-                    ? 'Adres bulunuyor...'
-                    : 'Etkinliği yayınla',
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (_saving || _resolvingAddress) ...[
+                    SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Theme.of(context).colorScheme.onPrimary,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Text(
+                    _saving
+                        ? 'Kaydediliyor...'
+                        : _resolvingAddress
+                        ? 'Adres bulunuyor...'
+                        : 'Rezervasyonu kaydet',
+                  ),
+                ],
               ),
             ),
           ],
