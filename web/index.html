@@ -9,8 +9,8 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Halı Saha Kampüsü">
-  <meta name="theme-color" content="#F6F3EC" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#07090F" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#DDE3E8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0A0A0A" media="(prefers-color-scheme: dark)">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
@@ -24,7 +24,7 @@
     }
 
     body {
-      background: #F6F3EC;
+      background: #DDE3E8;
     }
 
     #splash {
@@ -34,8 +34,8 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      background: linear-gradient(180deg, #DDF3E6 0%, #F6F3EC 48%, #FFFCF7 100%);
-      color: #17241C;
+      background: linear-gradient(180deg, #3A0F34 0%, #DDE3E8 30%, #DDE3E8 70%, #3A0F34 100%);
+      color: #3A0F34;
       font-family: "Segoe UI", sans-serif;
     }
 
@@ -52,9 +52,12 @@
       height: 168px;
     }
 
+    #splash .field { fill: #3A0F34; }
+    #splash .stripe { fill: #4E163F; }
+
     #splash .neon {
       fill: none;
-      stroke: #effff6;
+      stroke: #EAAA00;
       stroke-width: 1.7;
       stroke-linejoin: round;
       animation: neon 1.5s ease-in-out infinite;
@@ -75,7 +78,7 @@
       height: 8px;
       margin-top: 22px;
       border-radius: 8px;
-      background: #E4D9C8;
+      background: #C5CED4;
       overflow: hidden;
     }
 
@@ -83,7 +86,7 @@
       height: 100%;
       width: 0;
       border-radius: 8px;
-      background: linear-gradient(90deg, #2C6E91, #1C7A46, #B8862F);
+      background: linear-gradient(90deg, #3A0F34, #EAAA00, #3A0F34);
       animation: splash-load 2.6s ease-out forwards;
     }
 
@@ -113,20 +116,25 @@
 
     @media (prefers-color-scheme: dark) {
       body {
-        background: #07090F;
+        background: #0A0A0A;
       }
 
       #splash {
-        background: radial-gradient(circle at 50% 28%, #12382C 0%, #07090F 58%, #05070C 100%);
-        color: #F4F7FB;
+        background: radial-gradient(circle at 50% 28%, #007BA7 0%, #0A0A0A 58%, #0A0A0A 100%);
+        color: #F5F5F5;
       }
 
+      #splash .field { fill: #06202A; }
+      #splash .stripe { fill: #0A3340; }
+      #splash .neon { stroke: #FF2D95; }
+      #splash .post { stroke: #F5F5F5; }
+
       #splash .track {
-        background: #2C3A52;
+        background: #2C2C2C;
       }
 
       #splash .bar {
-        background: linear-gradient(90deg, #4AE1FF, #3DFFB0, #FFD84A);
+        background: linear-gradient(90deg, #007BA7, #FF2D95, #007BA7);
       }
     }
   </style>
@@ -141,20 +149,20 @@
 <body>
   <div id="splash" aria-hidden="true">
     <svg class="mark" viewBox="0 0 220 160" aria-hidden="true">
-      <polygon points="66,36 154,36 198,148 22,148" fill="#146B3C"/>
-      <polygon points="58,55 162,55 176,73 44,73" fill="#1C7A46"/>
-      <polygon points="46,91 174,91 184,109 36,109" fill="#1C7A46"/>
-      <polygon points="34,127 186,127 198,148 22,148" fill="#1C7A46"/>
+      <polygon class="field" points="66,36 154,36 198,148 22,148"/>
+      <polygon class="stripe" points="58,55 162,55 176,73 44,73"/>
+      <polygon class="stripe" points="46,91 174,91 184,109 36,109"/>
+      <polygon class="stripe" points="34,127 186,127 198,148 22,148"/>
       <polygon class="neon" points="66,36 154,36 198,148 22,148"/>
       <path class="neon d1" d="M44,92 H176"/>
       <ellipse class="neon d2" cx="110" cy="92" rx="22" ry="9"/>
       <path class="neon d3" d="M86,36 L92,58 H128 L134,36"/>
       <path class="neon d1" d="M48,128 L54,148 H166 L172,128"/>
-      <path d="M90,14 V36 M130,14 V36 M90,14 H130" fill="none" stroke="#f7fffb" stroke-width="2.4" stroke-linecap="round"/>
-      <path d="M98,16 V36 M106,16 V36 M114,16 V36 M122,16 V36 M90,22 H130 M90,29 H130" fill="none" stroke="#f7fffb" stroke-width="0.8" opacity="0.75"/>
+      <path class="post" d="M90,14 V36 M130,14 V36 M90,14 H130" fill="none" stroke="#DDE3E8" stroke-width="2.4" stroke-linecap="round"/>
+      <path class="post" d="M98,16 V36 M106,16 V36 M114,16 V36 M122,16 V36 M90,22 H130 M90,29 H130" fill="none" stroke="#DDE3E8" stroke-width="0.8" opacity="0.75"/>
       <g class="shot">
-        <circle cx="110" cy="124" r="7" fill="#f7fffb"/>
-        <circle cx="107" cy="121" r="2.2" fill="#1a1c1f"/>
+        <circle cx="110" cy="124" r="7" fill="#F7F9FB"/>
+        <circle cx="107" cy="121" r="2.2" fill="#0A0A0A"/>
       </g>
     </svg>
     <p class="title">Halı Saha Kampüsü</p>
