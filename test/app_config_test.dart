@@ -17,6 +17,13 @@ void main() {
       expect(SupabaseConfig.isValidRedirectUrl('invalid-url'), isFalse);
     });
 
+    test('masaüstünde OAuth dönüşü uygulama şemasını kullanır', () {
+      expect(
+        SupabaseConfig.oauthRedirectUrl,
+        'io.supabase.halisaha://login-callback/',
+      );
+    });
+
     test('varsayılan konfigurasyon bilgilerini döndürür', () {
       expect(
         SupabaseConfig.defaultUrl,
