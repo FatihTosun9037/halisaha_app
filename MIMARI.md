@@ -1,6 +1,6 @@
 # Halı Saha Kampüsü — Mimari Rehber
 
-Bu rehber, projeyi ilk kez açan bir yazılımcının veya hocanın kodu satır satır dolaşmadan “bunu ben kurmuşum” diyebilmesi için yazıldı. Anlatım, `lib/` ve `supabase/` içindeki gerçek dosyalara dayanır.
+Bu rehber, projeyi ilk kez açan birinin kodu satır satır dolaşmadan katmanları, akışları ve güvenlik kurallarını anlayabilmesi için yazıldı. Anlatım, `lib/` ve `supabase/` içindeki gerçek dosyalara dayanır.
 
 Kısa çalıştırma adımları `README.md` içindedir. Bu dosya o adımların arkasındaki mimariyi anlatır.
 
@@ -41,7 +41,7 @@ Publishable key gizlenmesi gereken bir servis anahtarı değildir. Asıl sınır
 - `SplashScreen` intro animasyonu yaklaşık 4,6 saniye. Animasyon, ilk karenin gerçekten çizildiği andan sonra biter.
 - İkisi de bitince ilerleme `1` olur, çubuk dolmayı gösterebilsin diye 420 ms beklenir, sonra splash kapanır.
 
-Çubuk yüzde ve durum yazar: “Arayüz hazırlanıyor”, “Saha yükleniyor”, “Bağlantı kuruluyor”, “Hazır”. Supabase beklerken çubuk `0,94` üstüne çıkmaz; böylece bağlantı bitmeden yüzde 100 görünmez. `AnimatedSwitcher` 1,4 saniyede açılıştan uygulamaya geçer. Supabase 8 saniyede gelmezse ekranda “Bağlantı kurulamadı…” yazılır.
+Çubuk yüzde ve durum yazar: “Isınma turu”, “Saha hazırlanıyor”, “Kadro toplanıyor”, “Hazır, düdük çalıyor”. Supabase beklerken çubuk `0,94` üstüne çıkmaz; böylece bağlantı bitmeden yüzde 100 görünmez. `AnimatedSwitcher` 1,4 saniyede açılıştan uygulamaya geçer. Supabase 8 saniyede gelmezse ekranda “Bağlantı kurulamadı…” yazılır.
 
 Chrome’da Flutter çizilmeden önce `web/index.html` içindeki HTML splash görünür. O katman da dönen bir işaret ve dolan bir çubuk taşır. Flutter açılınca `removeSplashFromWeb` onu siler. Eski HalSaha görseli `web/splash` altından kaldırıldı; ikonlar `assets/icon/app_icon.png` kopyasıdır.
 
@@ -91,7 +91,7 @@ Sürecin ilk satırı. Supabase’i burada bekletmez. `ChatPush.prepare()` Fireb
 `MaterialApp`, tema, `appNavigatorKey` ve açılış durum makinesi. Üç çocuk vardır: splash, `AuthGate`, bağlantı hatası. `navigatorKey`, bildirim tıklanınca widget ağacının derinliklerine bakmadan sohbet sayfası açmak içindir.
 
 **`lib/screens/splash_screen.dart`**  
-“Halı Saha Kampüsü” yazısını ilk karede opak gösterir. `AnimatedPitchMark` topu, halkayı ve üç renkli noktayı döndürür. Altta durum yazısı, yüzde ve `_LoadBar` vardır. Süre dolunca `onFinished` çağırır. Opaklık sıfırdan başlamaz; aksi halde Android’de ilk kare siyah kalıyordu. `firstFrameShown()` ilk raster kareyi bekler, widget testinde kare zamanı gelmezse 10 saniyede vazgeçer. Dışarıdan `progress` gelmezse çubuk yalnızca intro süresini izler.
+Tam ekran maç sahnesini (`MatchScene`) intro sayacına bağlı oynatır: sahne, yükleme ne kadar sürerse sürsün 4,6 saniyeye sığar. Top ağlara girdiği anda (`goalAt`, ilerlemenin %85'i) ismin üstünde “GOL!” belirir ve isim bir kez nabız gibi atar. Altta durum yazısı, yüzde ve `_LoadBar` vardır; çubuğun ucunda küçük bir top yuvarlanır. İsim ilk karede opak görünür; aksi halde Android’de ilk kare siyah kalıyordu. `firstFrameShown()` ilk raster kareyi bekler, widget testinde kare zamanı gelmezse 10 saniyede vazgeçer. Dışarıdan `progress` gelmezse çubuk yalnızca intro süresini izler. “Animasyonları azalt” açıksa sahne vuruş anındaki tek karede durur.
 
 **`lib/theme/app_theme.dart`**  
 `AppPalette` bir `ThemeExtension`’dır. `context.palette` ile okunur. `AppTheme.light` ve `AppTheme.dark` aynı `_build` yolundan çıkar; `app.dart` ikisini birden verir, `themeMode` sistemdir.
@@ -112,7 +112,7 @@ URL, publishable key ve dönüş adresi. Dönüş adresi sabit şemadır: `io.su
 Google girişi. Android ve iOS’ta Supabase, Google’ı dış Chrome sekmesine zorlar; o sekme uygulama tarafından kapanmaz. Bu yüzden mobil yol `getOAuthSignInUrl` + `FlutterWebAuth2.authenticate` + `getSessionFromUrl` kullanır. Auth sekmesi dönüş adresini alınca kapanır. Kullanıcı vazgeçerse `PlatformException` kodu `CANCELED` olur ve hata gösterilmez. Masaüstü hâlâ `signInWithOAuth` ile dış tarayıcı açar. `signOut()` yalnızca oturumu siler; profil satırını silmez.
 
 **`lib/auth/google_sign_in_screen.dart`**  
-Giriş yapılmamış kullanıcının gördüğü tek ekran. Aynı `AnimatedPitchMark` burada da döner. Buton servisi çağırır. Google sekmesi açılırken butonun altında belirsiz bir çubuk ve “Hesap doğrulanıyor” yazar. Bu çubuğun yüzdesi yoktur; Google’ın ne kadar sürdüğü bilinmez.
+Giriş yapılmamış kullanıcının gördüğü tek ekran. Arkada aynı maç sahnesi (`MatchScene`) 8,2 saniyelik turla sürekli döner; tur başa sararken sahne kısa bir an kararır. İsim, açıklama ve düğme alttaki buzlu cam panelde (`BackdropFilter`) durur. Buton servisi çağırır. Google sekmesi açılırken butonun altında belirsiz bir çubuk ve “Hesap doğrulanıyor” yazar. Bu çubuğun yüzdesi yoktur; Google’ın ne kadar sürdüğü bilinmez.
 
 **`lib/auth/auth_gate.dart`**  
 `onAuthStateChange` dinler. Oturum yoksa giriş, varsa `ProfileSetupGate`.
@@ -217,25 +217,34 @@ Eski serbest metin mevki (“Kaleci” gibi) listede yoktur. `isReadyForApp` bun
 Aşağı çekerek yenileme ve listenin sonuna yaklaşınca `onLoadMore`. Her satırı `RiseIn` ile sarar. Varsayılan hareket `rise`’tır. Sahalar `sweep`, oyuncular `pop` geçirir.
 
 **`rise_in.dart`**  
-`MotionKind`: `rise` alttan, `sweep` yandan, `pop` ölçekle, `drift` soldan. Gecikme en fazla 6 adım × 40 ms. `BounceIn` ana sayfadaki etkinlik düğmesini zıplatır. `Timer` kullanmaz.
+`MotionKind`: `rise` alttan, `sweep` yandan, `pop` ölçekle, `drift` soldan. `rise` 30 piksel aşağıdan kayar ve %96,5'ten tam boya büyür. Satırlar 65 ms arayla gelir, gecikme en fazla 7 adımdır; ekran dışındaki satırlar sırada beklemez. `BounceIn` ana sayfadaki etkinlik düğmesini belirtir. `Timer` kullanmaz.
 
 **`motion_pages.dart`**, **`motion_nav_bar.dart`**  
-Sekme geçişi 460 ms. Giden sayfa gelen sayfanın altında durur, böylece durum kaybolmaz. Alt çubuktaki hap seçili renkte `0,18` alfa ile kayar.
+Sekme geçişi 460 ms. Giden sayfa gelen sayfanın altında durur, böylece durum kaybolmaz. Alt çubukta seçili sekmenin arkasında bir hap kayar; çubuğun üst çizgisinde küçük bir top seçili sekmeye yuvarlanır ve kat ettiği yol kadar döner.
+
+**`match_scene.dart`**  
+Açılış ve giriş ekranının ortak maç sahnesi (`assets/animations/acilis.json`, Lottie). Sahne ekranı tamamen kaplayacak kadar büyütülür. Dar ekranda sahnenin bir kısmı görünür; `_CameraScene` içindeki `_track` tablosu her karede aksiyonun yatay merkezini tutar ve kadraj ona göre kayar. Dosya açılamazsa `AnimatedPitchMark` gösterilir.
 
 **`animated_pitch_mark.dart`**  
-Açılış ve girişin ortak işareti. Tur değeri 0–1 arasındadır.
+Çizilmiş saha işareti. Sahne dosyası açılamadığında yedek olarak kullanılır. Başlama gecikmesi bir `Timer` ile tutulur ve `dispose` içinde iptal edilir.
 
 **`lineup_board.dart`**  
 Şablon belirteçleri, sürükle-bırak ve yazılı diziliş. Yalnız organizatör sürükler. Herkes listeyi okur.
 
 **`app_card.dart`**, **`empty_state.dart`**, **`async_body.dart`**  
-Kart basılınca `0,97` ölçeğe iner. Boş liste hafifçe yüzer. `AsyncBody` yükleniyor, hata, boş ve hazır hallerini `AnimatedSwitcher` ile değiştirir.
+Kart basılınca parmağın bastığı köşe içeri göçer (en fazla 0,075 radyan 3B eğilme), bırakınca `elasticOut` ile yaylanarak yerine oturur. `heroTag` verilirse kartın zemini aynı etiketli bir zemine uçar. Boş liste hafifçe yüzer. `AsyncBody` yükleniyor, hata, boş ve hazır hallerini `AnimatedSwitcher` ile değiştirir; yüklenirken `SkeletonList` çim şeritli iskelet kartlar gösterir, üzerlerinden çapraz bir ışık bandı geçer (`GrassShimmerPainter`).
+
+**`rolling_text.dart`**  
+Skorbord gibi dönen yazı. Değişen her karakter kendi hücresinde aşağıdan yukarı kayar. Kontenjan (`RosterMeter`) ve kişi başı ücret bunu kullanır.
+
+**`goal_celebration.dart`**  
+`showGoalCelebration(context)` üst katmana konfeti ve büyüyüp sönen “GOL!” yazısı ekler, 2,4 saniyede kendiliğinden kalkar ve dokunuşları engellemez. Maç oluşturulunca çağrılır.
 
 **`player_position_field.dart`**  
 Mevki açılır listesi. `emptyLabel` verilirse “Tümü” veya “Fark etmez” gibi boş bir seçenek eklenir ve `onChanged` boş string’i `null` yapar. Kurulumda `emptyLabel` yoktur; alan zorunludur.
 
 **`match_card.dart`**  
-Ana sayfa kartı. Başlıkta `Hero` etiketi `match-title-<id>` vardır. Aynı etiket detay gövdesindeki başlıktadır. AppBar başlığında yoktur; iki Hero çakışmasın diye.
+Ana sayfa kartı. İki `Hero` vardır: başlık (`match-title-<id>`) ve kartın zemini (`match-card-<id>`). Zemin, maç detayındaki üst panelin zeminine uçar; kart büyüyüp sayfaya dönüşmüş gibi görünür. İkisi iç içe değil, yan yanadır. Kart `Dismissible` ile sarılıdır: sağa kaydırınca katıl (katıldıysa ayrıl), organizatör için sola kaydırınca sil. Eylem çalışır, kart yerine döner; ayrılma ve silme yine onay sorar.
 
 ### Bildirimler
 
@@ -485,22 +494,22 @@ Bu bölüm, rehberin geri kalanına sonradan giren ve ekranda görünen kurallar
 
 Diziliş şablonları, biçimin bir yarısı için ev sahibi rollerini sabitler ve rakibi `y = 1 - y` ile üretir. 5/5 kaleci ve dörder saha oyuncusu, 6/6 ve 7/7 orta sahayı, 8/8 üçlü savunmayı, 11/11 4-4-2 düzenini kullanır. İki forvet çizgisi yapışma eşiğinin dışında durur; aksi halde karşı takımın oyuncusu yanlış belirtece kilitlenir.
 
-## Görsel dil: "Gece maçı"
+## Görsel dil: "Derbi"
 
-Tema `lib/theme/app_theme.dart` içindedir. Yeni ekran yazarken renkleri elle seçmek yerine `context.palette` rolleri kullanılır.
+Tema `lib/theme/app_theme.dart` içindedir. Yeni ekran yazarken renkleri elle seçmek yerine `context.palette` rolleri kullanılır. Rol adları eskiden kalmadır; anlamları tablodadır.
 
 | Rol | Koyu | Açık | Nerede |
 | --- | --- | --- | --- |
-| `scaffold` | `#0B1A16` gece çimi | `#EFF3EE` | Sayfa zemini |
-| `surface` / `raised` | `#11241E` / `#173029` | beyaz / `#F6F9F5` | Kart, yükseltilmiş yüzey |
-| `line` | `#243D34` | `#DCE5DE` | Kart kenarı, ayraç. Gölge kullanılmaz. |
-| `mint` | `#F2C94C` projektör sarısı | `#165C43` saha yeşili | Ana düğme, seçili sekme, saat |
-| `turf` / `clay` | çim yeşili | koyu yeşil | Olumlu durum, ücret |
-| `gold` | projektör sarısı | koyu altın | Yıldız, "aranıyor" etiketi, dolu kadro |
-| `mintDeep` + `onDeep` | koyu çim + beyaz | koyu çim + beyaz | Avatar, kendi mesaj balonun, saha çizimleri |
+| `scaffold` | `#0B1228` stadyum laciverti | `#EEF2FA` | Sayfa zemini |
+| `surface` / `raised` | `#131C38` / `#1B2649` | beyaz / `#F5F7FC` | Kart, yükseltilmiş yüzey |
+| `line` | `#27345E` | `#D9DFEE` | Kart kenarı, ayraç. Gölge kullanılmaz. |
+| `mint` | `#2EE59D` elektrik yeşili | `#07784F` koyu çim | Ana düğme, seçili sekme, saat |
+| `turf` / `clay` | elektrik yeşili | koyu çim | Olumlu durum, ücret |
+| `gold` | `#FF7A59` mercan | `#C63D22` koyu mercan | Yıldız, "aranıyor" etiketi, dolu kadro, “GOL!” |
+| `mintDeep` + `onDeep` | kraliyet mavisi + beyaz | koyu lacivert + beyaz | Avatar, kendi mesaj balonun |
 
 - Yazı: başlık ve rakamlarda **Barlow Condensed** (`AppTheme.displayFont`), metinde **Barlow** (`AppTheme.bodyFont`). Dosyalar `assets/fonts`, lisans OFL.
 - Köşe: kart `AppTheme.radius` (16), büyük panel `panelRadius` (22), kontrol `controlRadius` (12).
-- Skorbord parçaları `lib/widgets/scoreboard.dart`: `KickoffClock` (büyük saat), `RosterMeter` (her oyuncu yeri bir çentik), `PitchLinesPainter` (silik saha çizgileri). Ana sayfadaki sıradaki maç paneli temadan bağımsız her zaman gece renklerindedir; uygulamanın tek gösterişli öğesi odur.
-- Hareket `AppMotion`: 160 / 240 / 320 ms, `easeOutCubic` giriş. Zıplama (`easeOutBack`), 3D dönme ve sürekli süzülme kullanılmaz. Sekmeler arasında "fade through" geçişi (`MotionPages`), listelerde bir kez sırayla belirme (`RiseIn`). Telefonda "animasyonları azalt" açıksa (`context.reduceMotion`) hepsi anında yerine oturur.
-
+- Skorbord parçaları `lib/widgets/scoreboard.dart`: `KickoffClock` (büyük saat), `RosterMeter` (her oyuncu yeri bir çentik, sayı `RollingText` ile döner), `PitchLinesPainter` (silik saha çizgileri).
+- Hareket `AppMotion`: 160 / 240 / 320 ms, `easeOutCubic` giriş. Kartta basınca eğilme ve bırakınca yaylanma, listede sırayla kayarak belirme, kartın detaya büyümesi, kaydırma eylemleri, maç oluşturulunca gol kutlaması. Sekmeler arasında "fade through" geçişi (`MotionPages`). Telefonda "animasyonları azalt" açıksa (`context.reduceMotion`) hepsi anında yerine oturur.
+- Açılış sahnesi LottieFiles üzerindeki ücretsiz bir animasyondan uyarlandı (Lottie Simple License). Gökyüzü, bulutlar ve zemin palete göre gece renklerine boyandı; sahnedeki After Effects ifadeleri (Flutter'da çalışmaz) sabit değerlere çevrildi; boş biten son kareler kesildi.

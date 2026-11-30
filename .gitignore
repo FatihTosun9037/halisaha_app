@@ -62,3 +62,6 @@ calistir.log
 # Tasarım yenilemesi öncesi yedek
 _yedek_tasarim_oncesi/
 test_cikti.txt
+
+# Önizleme çıktıları
+Claude outputs/

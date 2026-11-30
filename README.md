@@ -1,8 +1,70 @@
 # Halı Saha Kampüsü
 
-Halı saha bulma, oyuncu keşfetme ve maç planlama için Flutter uygulaması.
+Kampüste halı saha maçı organize etmeyi kolaylaştıran bir mobil uygulama. Maç ilanı açabilir, eksik oyuncuyu mevkisine göre bulabilir, sahaları haritada arayabilir ve kadroyla aynı ekrandan mesajlaşabilirsin. Flutter ile yazıldı; veri, oturum ve anlık mesajlaşma Supabase üzerinde.
 
-Kodun katmanlarını, sayfalamayı, hata metinlerini ve veritabanı güvenlik kurallarını dosya dosya anlatan rehber: [MIMARI.md](MIMARI.md).
+Android, iOS ve web (Chrome) üzerinde çalışır.
+
+## Özellikler
+
+**Maçlar**
+- Maç ilanı oluşturma: saha, tarih, biçim (5/5, 7/7…), kontenjan, kişi başı ücret
+- Kartı sağa kaydırarak maça katılma, sola kaydırarak (organizatörsen) silme
+- Kadro doluluğu skorbord gibi dönen rakamlarla
+- Maç detayında diziliş tahtası: oyuncuları sürükleyip mevkilere yerleştirme
+- Oyuncuya davet gönderme; oyuncu kabul edene kadar kadroya girmez
+
+**Oyuncular ve sahalar**
+- Mevki ve konuma göre oyuncu keşfi
+- Yakındaki sahaları konumla bulma, haritada gösterme ve yorumlama
+- Birlikte oynanan maçtan sonra oyuncu puanlama
+
+**Mesajlaşma**
+- Her maçın kendi sohbeti (Supabase Realtime)
+- Uygulama kapalıyken bile bildirim (Firebase Cloud Messaging)
+
+**Hesap**
+- Google ile giriş, ilk açılışta profil kurulumu
+- Telefon numarası yalnızca aynı maçtaki oyunculara görünür
+
+## Tasarım
+
+- **"Derbi" paleti:** gece stadyumu laciverti, elektrik yeşili ana renk, mercan vurgu. Açık ve koyu tema cihaz ayarını izler.
+- **Açılış ve giriş ekranı:** tam ekran gece maçı animasyonu. Top gökten düşer, oyuncu vurur, top ağlara gider. Dar ekranda kadraj aksiyonu takip eder; giriş ekranında sahne arka planda döngüde oynar.
+- **Hareket:** kartlar sırayla kayarak gelir, basınca parmağın yönüne eğilir ve yaylanarak geri döner. Maç kartı detay sayfasına büyüyerek dönüşür. Yüklenirken çim desenli iskelet kartlar görünür. Maç oluşturulunca konfetili "GOL!" kutlaması çıkar.
+- **Erişilebilirlik:** telefonda "animasyonları azalt" açıksa bütün hareketler kapanır.
+
+## Teknolojiler
+
+| Alan | Kullanılan |
+| --- | --- |
+| Arayüz | Flutter 3.47, Dart 3.13, Material 3 |
+| Sunucu | Supabase: Postgres, satır güvenliği (RLS), Auth (Google), Realtime, Edge Functions |
+| Bildirim | Firebase Cloud Messaging, flutter_local_notifications |
+| Harita ve konum | flutter_map (OpenStreetMap), geolocator, geocoding |
+| Animasyon | lottie, CustomPainter |
+| Yazı tipi | Barlow, Barlow Condensed |
+
+Durum yönetimi için ek bir paket yok. Ekranlar repository sınıflarını çağırır, repository'ler Supabase'e gider; yetki kontrolü veritabanındaki RLS politikalarındadır.
+
+## Proje yapısı
+
+```text
+lib/
+  auth/           Google girişi, oturum kapısı, profil kurulumu
+  data/           Supabase repository'leri, sayfalama
+  models/         Maç, oyuncu, saha, mesaj modelleri
+  screens/        Sekmeler ve detay ekranları
+  widgets/        Kart, liste, skorbord, animasyon bileşenleri
+  notifications/  Push ve yerel bildirim
+  theme/          Renk paleti, yazı tipleri, hareket süreleri
+supabase/
+  schema.sql      Veritabanının son hâli
+  migrations/     Tarih sıralı şema değişiklikleri
+  functions/      Sohbet bildirimi gönderen Edge Function
+test/             Birim ve widget testleri
+```
+
+Katmanların, güvenlik kurallarının ve kritik akışların dosya dosya anlatımı: [MIMARI.md](MIMARI.md).
 
 ## Gereksinimler
 
@@ -80,13 +142,7 @@ flutter analyze
 flutter test
 ```
 
-## Kapsam
+## Lisanslar
 
-- Google ile giriş / çıkış (Supabase Auth) ve ilk profil kurulumu
-- Açık maç ilanlarını listeleme, oluşturma, katılma ve ayrılma
-- Saha arama (`fields`)
-- Oyuncu keşfi (`profiles`) ve puanlama
-- Maç sohbeti ve sohbet bildirimleri
-- Profil görüntüleme ve düzenleme
-
-Yerel SQLite ve e-posta/şifre kaydı kaldırıldı. Tüm uygulama verisi Supabase üzerindedir. Ayrıntı [MIMARI.md](MIMARI.md) içindedir.
+- Açılış animasyonu [LottieFiles](https://lottiefiles.com) üzerindeki ücretsiz bir animasyondan uyarlanmıştır (Lottie Simple License); renkleri uygulamanın paletine göre değiştirildi.
+- Barlow yazı tipleri SIL Open Font License ile dağıtılır (`assets/fonts/OFL.txt`).
