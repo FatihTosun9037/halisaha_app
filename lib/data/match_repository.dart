@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/lineup_slot.dart';
+import '../models/match_invite.dart';
 import '../models/match_listing.dart';
 import 'list_page.dart';
 import 'repository_exception.dart';
@@ -119,16 +120,42 @@ class MatchRepository {
           .delete()
           .eq('id', matchId)
           .eq('organizer_id', userId);
-    }, 'İlan silinemedi.');
+    }, 'Rezervasyon silinemedi.');
   }
 
-  Future<void> addPlayer(String matchId, String playerId) async {
+  /// Oyuncu doğrudan kadroya girmez; daveti kabul edince katılımcı olur.
+  Future<void> invitePlayer(String matchId, String playerId) async {
     await guardRepositoryCall(() async {
       await _client.rpc(
-        'add_match_player',
+        'invite_match_player',
         params: {'p_match_id': matchId, 'p_player_id': playerId},
       );
-    }, 'Oyuncu kadroya eklenemedi.');
+    }, 'Oyuncu davet edilemedi.');
+  }
+
+  Future<List<MatchInvite>> listMyInvites() async {
+    return guardRepositoryCall(() async {
+      final rows = await _client.rpc('list_my_match_invites');
+      return mapRows(rows, MatchInvite.fromJson);
+    }, 'Davetler yüklenemedi.');
+  }
+
+  Future<void> acceptInvite(String matchId) async {
+    await guardRepositoryCall(() async {
+      await _client.rpc(
+        'accept_match_invite',
+        params: {'p_match_id': matchId},
+      );
+    }, 'Davet kabul edilemedi.');
+  }
+
+  Future<void> declineInvite(String matchId) async {
+    await guardRepositoryCall(() async {
+      await _client.rpc(
+        'decline_match_invite',
+        params: {'p_match_id': matchId},
+      );
+    }, 'Davet reddedilemedi.');
   }
 
   Future<void> removePlayer(String matchId, String playerId) async {

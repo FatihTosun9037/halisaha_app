@@ -10,10 +10,10 @@ import '../widgets/player_position_field.dart';
 import '../models/rateable_match.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_format.dart';
-import '../widgets/app_card.dart';
 import '../widgets/async_body.dart';
 import '../widgets/design_system.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/list_group.dart';
 import '../widgets/paged_list_view.dart';
 import '../widgets/rise_in.dart';
 
@@ -45,6 +45,7 @@ class _PlayerExploreScreenState extends State<PlayerExploreScreen> {
   bool? _discoverable;
   var _savingDiscoverable = false;
   late final Set<String> _memberIds;
+  final _invitedIds = <String>{};
   Timer? _debounce;
   String _appliedPosition = '';
   String _appliedLocation = '';
@@ -101,9 +102,13 @@ class _PlayerExploreScreenState extends State<PlayerExploreScreen> {
     try {
       await onAdd(player);
       if (!mounted) return;
-      setState(() => _memberIds.add(player.id));
+      setState(() => _invitedIds.add(player.id));
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${player.displayName} kadroya eklendi.')),
+        SnackBar(
+          content: Text(
+            '${player.displayName} davet edildi. Kabul edince kadroya girer.',
+          ),
+        ),
       );
     } catch (error) {
       if (!mounted) return;
@@ -304,7 +309,7 @@ class _PlayerExploreScreenState extends State<PlayerExploreScreen> {
                     }),
                     icon: Icon(
                       selectedRating >= value ? Icons.star : Icons.star_outline,
-                      color: Colors.amber,
+                      color: context.palette.gold,
                     ),
                   );
                 }),
@@ -336,14 +341,22 @@ class _PlayerExploreScreenState extends State<PlayerExploreScreen> {
     return Column(
       children: [
         if (_discoverable != null)
-          SwitchListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-            title: const Text('Beni bulabilsinler'),
-            subtitle: const Text(
-              'Açıkken organizatörler boş pozisyon için seni arayabilir.',
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Material(
+              color: context.palette.surface,
+              borderRadius: BorderRadius.circular(AppTheme.radius),
+              clipBehavior: Clip.antiAlias,
+              child: SwitchListTile(
+                contentPadding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+                title: const Text('Beni bulabilsinler'),
+                subtitle: const Text(
+                  'Açıkken organizatörler boş pozisyon için seni arayabilir.',
+                ),
+                value: _discoverable!,
+                onChanged: _savingDiscoverable ? null : _setDiscoverable,
+              ),
             ),
-            value: _discoverable!,
-            onChanged: _savingDiscoverable ? null : _setDiscoverable,
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -382,7 +395,7 @@ class _PlayerExploreScreenState extends State<PlayerExploreScreen> {
             isEmpty: _page.items.isEmpty,
             emptyWidget: EmptyState(
               icon: Icons.groups_outlined,
-              title: filtering ? 'Oyuncu bulunamadı' : 'Takım için oyuncu yok',
+              title: filtering ? 'Oyuncu bulunamadı' : 'Henüz oyuncu yok',
               message: filtering
                   ? 'Bu süzgeçe uyan, aramada görünen oyuncu yok.'
                   : 'Aramada görünen oyuncu yok. Anahtarı açarak kendini bulunabilir yapabilirsin.',
@@ -398,45 +411,8 @@ class _PlayerExploreScreenState extends State<PlayerExploreScreen> {
               itemBuilder: (context, index) {
                 final player = _page.items[index];
                 final isMe = player.id == _repository.currentUserId;
-                final initial = player.displayName.isEmpty
-                    ? '?'
-                    : player.displayName.substring(0, 1).toUpperCase();
                 final facts = player.visibleFacts;
-
-                final text = Theme.of(context).textTheme;
-                return AppCard(
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: context.palette.mintDeep,
-                        backgroundImage: player.avatarUrl == null
-                            ? null
-                            : NetworkImage(player.avatarUrl!),
-                        child: player.avatarUrl == null
-                            ? Text(
-                                initial,
-                                style: TextStyle(
-                                  color: context.palette.onDeep,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              )
-                            : null,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(player.displayName, style: text.titleMedium),
-                            if (facts.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Text(facts.join(' · '), style: text.bodyMedium),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      widget.onAdd != null
+                final Widget trailing = widget.onAdd != null
                         ? _addingPlayerId == player.id
                               ? const SizedBox.square(
                                   dimension: 20,
@@ -453,13 +429,16 @@ class _PlayerExploreScreenState extends State<PlayerExploreScreen> {
                                   ),
                                   onPressed:
                                       _memberIds.contains(player.id) ||
+                                          _invitedIds.contains(player.id) ||
                                           _addingPlayerId != null
                                       ? null
                                       : () => _addPlayer(player),
                                   child: Text(
                                     _memberIds.contains(player.id)
                                         ? 'Kadroda'
-                                        : 'Ekle',
+                                        : _invitedIds.contains(player.id)
+                                        ? 'Davet edildi'
+                                        : 'Davet et',
                                   ),
                                 )
                         : isMe
@@ -480,8 +459,25 @@ class _PlayerExploreScreenState extends State<PlayerExploreScreen> {
                                     ),
                                   )
                                 : const Icon(Icons.star_outline),
-                          ),
-                    ],
+                          );
+
+                return GroupedRow(
+                  index: index,
+                  count: _page.items.length,
+                  child: ListRow(
+                    leading: PersonAvatar(
+                      name: player.displayName,
+                      url: player.avatarUrl,
+                    ),
+                    title: player.displayName,
+                    subtitle: facts.isEmpty ? null : facts.join('  ·  '),
+                    caption: MetaLine(
+                      children: [
+                        RatingLabel(rating: player.rating),
+                        MetaText('${player.matchesPlayed} maç'),
+                      ],
+                    ),
+                    trailing: trailing,
                   ),
                 );
               },

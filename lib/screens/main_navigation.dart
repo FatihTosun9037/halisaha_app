@@ -8,6 +8,7 @@ import '../notifications/chat_presence.dart';
 import '../notifications/chat_push.dart';
 import '../notifications/local_chat_notifications.dart';
 import '../widgets/motion_nav_bar.dart';
+import '../widgets/goal_celebration.dart';
 import '../widgets/motion_pages.dart';
 import '../widgets/rise_in.dart';
 import 'chat_notifications_screen.dart';
@@ -84,7 +85,10 @@ class _MainNavigationState extends State<MainNavigation>
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.inactive;
     if (background) {
-      await LocalChatNotifications.instance.show(notification);
+      // FCM etkinse sistem bildirimi zaten geliyor; ikinci kez gösterme.
+      if (!ChatPush.isActive) {
+        await LocalChatNotifications.instance.show(notification);
+      }
       return;
     }
     if (!mounted) return;
@@ -127,7 +131,7 @@ class _MainNavigationState extends State<MainNavigation>
   static const homeLabel = 'Ana Sayfa';
   static const reservationsLabel = 'Rezervasyonlar';
   static const fieldsLabel = 'Sahalar';
-  static const teamsLabel = 'Takımlar';
+  static const teamsLabel = 'Oyuncular';
   static const profileLabel = 'Profil';
   static const labels = [
     homeLabel,
@@ -150,6 +154,7 @@ class _MainNavigationState extends State<MainNavigation>
       MaterialPageRoute(builder: (_) => const CreateMatchScreen()),
     );
     if (created != true || !mounted) return;
+    showGoalCelebration(context);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Rezervasyon kaydedildi.')),
     );
@@ -232,7 +237,7 @@ class _MainNavigationState extends State<MainNavigation>
             label: 'Rezervasyon',
           ),
           MotionNavItem(icon: Icons.stadium_outlined, label: 'Sahalar'),
-          MotionNavItem(icon: Icons.groups_rounded, label: 'Takımlar'),
+          MotionNavItem(icon: Icons.groups_rounded, label: 'Oyuncular'),
           MotionNavItem(icon: Icons.person_rounded, label: 'Profil'),
         ],
       ),

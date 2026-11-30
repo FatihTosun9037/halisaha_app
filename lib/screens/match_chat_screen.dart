@@ -262,7 +262,12 @@ class _MessageBubble extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   formatMessageClock(message.createdAt),
-                  style: text.bodyMedium?.copyWith(fontSize: 12),
+                  style: text.bodyMedium?.copyWith(
+                    fontSize: 12,
+                    color: mine
+                        ? context.palette.onDeep.withValues(alpha: 0.72)
+                        : null,
+                  ),
                 ),
               ],
             ),

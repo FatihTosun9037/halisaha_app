@@ -293,6 +293,10 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
       setState(() => _dateError = 'Tarih ve saati seçin.');
       return;
     }
+    if (!_startsAt!.isAfter(DateTime.now())) {
+      setState(() => _dateError = 'Geçmiş bir saat seçilemez.');
+      return;
+    }
 
     setState(() => _saving = true);
     try {
@@ -364,10 +368,10 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
   }) {
     return Material(
       color: context.palette.sky,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(AppTheme.controlRadius),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           child: Column(
@@ -490,10 +494,10 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
                       color: selected
                           ? context.palette.mintSoft
                           : context.palette.sky,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(AppTheme.controlRadius),
                       child: InkWell(
                         onTap: () => setState(() => _applyVenue(venue)),
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
                         child: SizedBox(
                           width: 180,
                           child: Padding(
@@ -609,6 +613,7 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
                 style: TextStyle(color: context.palette.textSoft),
               ),
             ],
+            const SizedBox(height: 16),
             Row(
               children: [
                 Expanded(
@@ -638,7 +643,7 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
               const SizedBox(height: 8),
               Text(
                 _dateError!,
-                style: const TextStyle(color: Color(0xFFC24141), fontSize: 12),
+                style: TextStyle(color: context.palette.danger, fontSize: 12),
               ),
             ],
             const SizedBox(height: 12),

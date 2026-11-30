@@ -5,8 +5,8 @@ import '../data/repository_exception.dart';
 import '../models/chat_notification.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_format.dart';
-import '../widgets/app_card.dart';
 import '../widgets/async_body.dart';
+import '../widgets/list_group.dart';
 import 'match_chat_screen.dart';
 
 class ChatNotificationsScreen extends StatefulWidget {
@@ -100,42 +100,51 @@ class _ChatNotificationsScreenState extends State<ChatNotificationsScreen> {
         emptyIcon: Icons.notifications_none,
         emptyMessage: 'Yeni sohbet bildirimi yok.',
         onRetry: _error == null ? null : _load,
-        child: ListView.separated(
+        child: ListView.builder(
           padding: const EdgeInsets.all(16),
           itemCount: _items.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 8),
           itemBuilder: (context, index) {
             final item = _items[index];
-            return AppCard(
+            final palette = context.palette;
+            return GroupedRow(
+              index: index,
+              count: _items.length,
               onTap: () => _open(item),
-              margin: EdgeInsets.zero,
-              child: Row(
-                children: [
-                  Icon(
-                    item.isRead
-                        ? Icons.chat_bubble_outline
-                        : Icons.mark_chat_unread_outlined,
-                    color: item.isRead
-                        ? context.palette.muted
-                        : context.palette.mint,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.matchTitle,
-                          style: Theme.of(context).textTheme.titleMedium,
+              child: ListRow(
+                leading: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    PersonAvatar(name: item.senderName),
+                    if (!item.isRead)
+                      Positioned(
+                        right: -1,
+                        top: -1,
+                        child: Container(
+                          width: 12,
+                          height: 12,
+                          decoration: BoxDecoration(
+                            color: palette.gold,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: palette.surface,
+                              width: 2,
+                            ),
+                          ),
                         ),
-                        const SizedBox(height: 4),
-                        Text('${item.senderName}: ${item.body}'),
-                      ],
-                    ),
+                      ),
+                  ],
+                ),
+                title: item.matchTitle,
+                subtitle: '${item.senderName}: ${item.body}',
+                trailing: Text(
+                  formatMessageStamp(item.createdAt),
+                  style: TextStyle(
+                    fontFamily: AppTheme.displayFont,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: item.isRead ? palette.muted : palette.mint,
                   ),
-                  const SizedBox(width: 8),
-                  Text(formatMessageClock(item.createdAt)),
-                ],
+                ),
               ),
             );
           },

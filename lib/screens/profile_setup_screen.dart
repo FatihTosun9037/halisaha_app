@@ -161,8 +161,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                         padding: const EdgeInsets.only(top: 6, left: 12),
                         child: Text(
                           _positionError!,
-                          style: const TextStyle(
-                            color: Color(0xFFC24141),
+                          style: TextStyle(
+                            color: context.palette.danger,
                             fontSize: 12,
                           ),
                         ),

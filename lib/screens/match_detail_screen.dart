@@ -17,8 +17,10 @@ import '../utils/date_format.dart';
 import '../utils/phone_number.dart';
 import '../widgets/design_system.dart';
 import '../widgets/lineup_board.dart';
+import '../widgets/list_group.dart';
 import '../widgets/match_card.dart';
 import '../widgets/rise_in.dart';
+import '../widgets/scoreboard.dart';
 import '../widgets/pitch_badge.dart';
 import 'match_chat_screen.dart';
 import 'player_explore_screen.dart';
@@ -110,6 +112,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
   }
 
   Future<void> _changeLineup(List<LineupSlot> next) async {
+    final before = _lineup;
     final previous = {for (final slot in _lineup) slot.userId: slot};
     setState(() => _lineup = next);
     try {
@@ -132,15 +135,27 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
       }
     } catch (error) {
       if (!mounted) return;
+      // Kaydedilemeyen dizilişi ekranda bırakma; sunucudaki hali geri yükle.
+      setState(() => _lineup = before);
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(userVisibleError(error))));
+      await _loadLineup();
     }
   }
 
   Future<void> _inviteFromContacts() async {
-    final contact = await FlutterNativeContactPicker().selectPhoneNumber();
-    final raw =
-        contact?.selectedPhoneNumber ?? contact?.phoneNumbers?.firstOrNull;
+    String? raw;
+    try {
+      final contact = await FlutterNativeContactPicker().selectPhoneNumber();
+      raw = contact?.selectedPhoneNumber ?? contact?.phoneNumbers?.firstOrNull;
+    } catch (_) {
+      // Web ve masaüstünde rehber eklentisi yoktur.
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Rehber bu cihazda açılamıyor.')),
+      );
+      return;
+    }
     if (raw == null || raw.trim().isEmpty) return;
     final phone = normalizePhoneNumber(raw);
     if (phone == null) {
@@ -186,15 +201,9 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     );
   }
 
+  // Oyuncu kabul edene kadar kadroya girmez; bu yüzden yerel liste değişmez.
   Future<void> _addDiscoveredPlayer(PlayerProfile player) async {
-    await _matches.addPlayer(_match.id, player.id);
-    if (!mounted) return;
-    setState(() {
-      _match = _match.copyWith(
-        participantIds: [..._match.participantIds, player.id],
-      );
-    });
-    await _loadRoom();
+    await _matches.invitePlayer(_match.id, player.id);
   }
 
   Future<void> _removePlayer(PlayerProfile player) async {
@@ -246,6 +255,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     try {
       if (_match.isJoinedBy(userId)) {
         await _matches.leaveMatch(_match.id);
+        if (!mounted) return;
         setState(() {
           _match = _match.copyWith(
             participantIds: _match.participantIds
@@ -256,6 +266,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
         });
       } else {
         await _matches.joinMatch(_match.id);
+        if (!mounted) return;
         setState(() {
           _match = _match.copyWith(
             participantIds: [..._match.participantIds, userId],
@@ -311,6 +322,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
         PlayerProfile(
           id: player.id,
           displayName: player.label,
+          avatarUrl: phones[player.id]?.avatarUrl,
           phoneNumber: phones[player.id]?.phoneNumber,
         ),
     ];
@@ -321,79 +333,130 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
     final joined = _match.isJoinedBy(currentUserId);
     final organizer = _match.isOrganizedBy(currentUserId);
     final people = _listedPlayers();
+    final palette = context.palette;
+    final note = TextStyle(color: palette.textSoft);
 
-    return Card(
-      color: context.palette.surface,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Katılımcılar',
-              style: TextStyle(
-                color: context.palette.text,
-                fontWeight: FontWeight.bold,
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionLabel(
+          'Katılımcılar',
+          trailing: Text(
+            '${_match.joinedCount}/${_match.maxPlayers}',
+            style: TextStyle(
+              fontFamily: AppTheme.displayFont,
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: palette.textSoft,
             ),
-            const SizedBox(height: 8),
-            if (!joined)
-              Text(
-                'Katılımcıların iletişim bilgileri maça katıldıktan sonra görünür.',
-                style: TextStyle(color: context.palette.textSoft),
-              )
-            else if (_loadingContacts)
-              const Center(child: CircularProgressIndicator())
-            else if (_contactError != null)
-              Text(
-                _contactError!,
-                style: TextStyle(color: context.palette.textSoft),
-              )
-            else if (people.isEmpty)
-              Text(
-                'Henüz katılımcı bilgisi yok.',
-                style: TextStyle(color: context.palette.textSoft),
-              )
-            else
-              ...people.map(
-                (player) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    backgroundColor: context.palette.mint,
-                    child: Text(
-                      player.displayName.isEmpty
-                          ? '?'
-                          : player.displayName[0].toUpperCase(),
-                      style: TextStyle(color: context.palette.onMint),
-                    ),
-                  ),
-                  title: Text(player.displayName),
-                  subtitle: Text(player.phoneNumber ?? 'Numara gizli'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (organizer && player.id != currentUserId)
-                        IconButton(
-                          tooltip: 'Kadrodan çıkar',
-                          onPressed: _busy ? null : () => _removePlayer(player),
-                          icon: const Icon(Icons.person_remove_outlined),
-                        ),
+          ),
+        ),
+        if (!joined)
+          Text(
+            'Katılımcıların iletişim bilgileri maça katıldıktan sonra görünür.',
+            style: note,
+          )
+        else if (_loadingContacts)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (_contactError != null)
+          Text(_contactError!, style: note)
+        else if (people.isEmpty)
+          Text('Henüz katılımcı bilgisi yok.', style: note)
+        else
+          for (var i = 0; i < people.length; i++)
+            GroupedRow(
+              index: i,
+              count: people.length,
+              padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+              child: ListRow(
+                leading: PersonAvatar(
+                  name: people[i].displayName,
+                  url: people[i].avatarUrl,
+                  size: 40,
+                ),
+                title: people[i].displayName,
+                subtitle: people[i].phoneNumber ?? 'Numara gizli',
+                caption: people[i].id == _match.organizerId
+                    ? const StatusBadge(
+                        label: 'Organizatör',
+                        tone: StatusTone.warning,
+                      )
+                    : null,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (organizer && people[i].id != currentUserId)
                       IconButton(
-                        tooltip: 'Ara',
-                        onPressed: player.phoneNumber == null
+                        tooltip: 'Kadrodan çıkar',
+                        onPressed: _busy
                             ? null
-                            : () => _callPlayer(player.phoneNumber!),
-                        icon: const Icon(Icons.call_outlined),
+                            : () => _removePlayer(people[i]),
+                        icon: Icon(
+                          Icons.person_remove_outlined,
+                          color: palette.muted,
+                        ),
                       ),
-                    ],
-                  ),
+                    IconButton.filledTonal(
+                      tooltip: 'Ara',
+                      style: IconButton.styleFrom(
+                        backgroundColor: palette.mintSoft,
+                        foregroundColor: palette.mint,
+                      ),
+                      onPressed: people[i].phoneNumber == null
+                          ? null
+                          : () => _callPlayer(people[i].phoneNumber!),
+                      icon: const Icon(Icons.call_outlined, size: 20),
+                    ),
+                  ],
                 ),
               ),
-          ],
-        ),
-      ),
+            ),
+      ],
     );
   }
+
+  List<Widget> _infoRows() {
+    final fee = _match.feePerPerson?.trim() ?? '';
+    final needed = _match.neededPosition?.trim() ?? '';
+    final rows = <(Widget, String, String)>[
+      (
+        const Icon(Icons.groups_outlined, size: 20),
+        'Kadro',
+        '${formatLabel(_match.format)}  ·  ${_match.maxPlayers} kişi',
+      ),
+      (
+        const Icon(Icons.event_outlined, size: 20),
+        'Tarih',
+        formatMatchDate(_match.startsAt),
+      ),
+      (
+        const Icon(Icons.public, size: 20),
+        'Kimler görebilir',
+        matchAudiences[_match.audience] ?? 'Genel',
+      ),
+      (
+        const Icon(Icons.payments_outlined, size: 20),
+        'Kişi başı',
+        fee.isEmpty ? 'Belirtilmedi' : fee,
+      ),
+      if (needed.isNotEmpty)
+        (const GoalMark(size: 20), 'Aranan mevki', needed),
+    ];
+    return [
+      for (var i = 0; i < rows.length; i++)
+        GroupedRow(
+          index: i,
+          count: rows.length,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          dividerIndent: 66,
+          child: _InfoLine(icon: rows[i].$1, label: rows[i].$2, value: rows[i].$3),
+        ),
+    ];
+  }
+
 
   @override
   Widget build(BuildContext context) {
@@ -410,151 +473,90 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Card(
-            color: context.palette.surface,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Hero(
-                    tag: matchTitleHeroTag(_match.id),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: Text(
-                        _match.title,
-                        style: TextStyle(
-                          color: context.palette.text,
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+          _MatchHeader(
+            match: _match,
+            onOpenMap: hasLocation ? _openMap : null,
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed:
+                  _busy || organizer || (!joined && !_match.isOpen)
+                  ? null
+                  : _toggleParticipation,
+              icon: _busy
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(
+                      organizer
+                          ? Icons.verified_user_outlined
+                          : joined
+                          ? Icons.event_busy
+                          : Icons.group_add,
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  StatusBadge(
-                    label: matchStatus(_match).$1,
-                    tone: matchStatus(_match).$2,
-                  ),
-                  const SizedBox(height: 12),
-                  _InfoRow(
-                    icon: Icons.place,
-                    label: _match.location,
-                    onTap: _openMap,
-                  ),
-                  const SizedBox(height: 8),
-                  _InfoRow(
-                    icon: Icons.calendar_today,
-                    label: formatMatchDate(_match.startsAt),
-                  ),
-                  const SizedBox(height: 8),
-                  if (_match.neededPosition != null &&
-                      _match.neededPosition!.trim().isNotEmpty)
-                    _InfoRow(
-                      mark: const GoalMark(size: 18),
-                      label: 'Aranan pozisyon: ${_match.neededPosition}',
-                    ),
-                  const SizedBox(height: 8),
-                  _InfoRow(
-                    icon: Icons.groups,
-                    label:
-                        '${formatLabel(_match.format)} • ${_match.joinedCount}/${_match.maxPlayers} oyuncu • ${_match.spotsLeft} boş yer',
-                  ),
-                  const SizedBox(height: 8),
-                  _InfoRow(
-                    icon: Icons.public,
-                    label: matchAudiences[_match.audience] ?? 'Genel',
-                  ),
-                  const SizedBox(height: 8),
-                  _InfoRow(
-                    icon: Icons.payments,
-                    label:
-                        _match.feePerPerson == null ||
-                            _match.feePerPerson!.isEmpty
-                        ? 'Ücret belirtilmedi'
-                        : 'Kişi başı ücret: ${_match.feePerPerson}',
-                  ),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed:
-                          _busy || organizer || (!joined && !_match.isOpen)
-                          ? null
-                          : _toggleParticipation,
-                      icon: _busy
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Icon(
-                              organizer
-                                  ? Icons.verified_user_outlined
-                                  : joined
-                                  ? Icons.event_busy
-                                  : Icons.group_add,
-                            ),
-                      label: Text(
-                        _busy
-                            ? 'İşleniyor...'
-                            : organizer
-                            ? 'Organizatör'
-                            : joined
-                            ? 'Maçtan ayrıl'
-                            : _match.isOpen
-                            ? 'Maça katıl • ${_match.spotsLeft} yer kaldı'
-                            : 'Kontenjan dolu',
-                      ),
-                    ),
-                  ),
-                  if (organizer) ...[
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _busy || !_match.isOpen ? null : _findPlayer,
-                        icon: const Icon(Icons.person_search),
-                        label: Text(
-                          isPlayerPosition(_match.neededPosition)
-                              ? '${_match.neededPosition} ara'
-                              : 'Boş pozisyon için oyuncu bul',
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _busy ? null : _inviteFromContacts,
-                        icon: const Icon(Icons.contact_page_outlined),
-                        label: const Text('Rehberden oyuncu ekle'),
-                      ),
-                    ),
-                  ],
-                  if (joined || organizer) ...[
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => MatchChatScreen(
-                                matchId: _match.id,
-                                matchTitle: _match.title,
-                              ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.chat_bubble_outline),
-                        label: const Text('Sohbet'),
-                      ),
-                    ),
-                  ],
-                ],
+              label: Text(
+                _busy
+                    ? 'İşleniyor...'
+                    : organizer
+                    ? 'Organizatör'
+                    : joined
+                    ? 'Maçtan ayrıl'
+                    : _match.isOpen
+                    ? 'Maça katıl • ${_match.spotsLeft} yer kaldı'
+                    : 'Kontenjan dolu',
               ),
             ),
           ),
+          if (organizer) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _busy || !_match.isOpen ? null : _findPlayer,
+                icon: const Icon(Icons.person_search),
+                label: Text(
+                  isPlayerPosition(_match.neededPosition)
+                      ? '${_match.neededPosition} ara'
+                      : 'Boş pozisyon için oyuncu bul',
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _busy ? null : _inviteFromContacts,
+                icon: const Icon(Icons.contact_page_outlined),
+                label: const Text('Rehberden davet et'),
+              ),
+            ),
+          ],
+          if (joined || organizer) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => MatchChatScreen(
+                        matchId: _match.id,
+                        matchTitle: _match.title,
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.chat_bubble_outline),
+                label: const Text('Sohbet'),
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
+          const SectionLabel('Maç bilgileri'),
+          ..._infoRows(),
           if (joined && _lineup.isNotEmpty)
             RiseIn(
               index: 0,
@@ -582,55 +584,59 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
           const SizedBox(height: 4),
           RiseIn(index: 1, kind: MotionKind.rise, child: _participantCard()),
           const SizedBox(height: 16),
+          const SectionLabel('Konum'),
           if (hasLocation && latLng != null)
-            Card(
-              color: context.palette.surface,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: SizedBox(
-                  height: 260,
-                  child: FlutterMap(
-                    options: MapOptions(
-                      initialCenter: latLng,
-                      initialZoom: 14,
-                      interactionOptions: const InteractionOptions(
-                        flags: InteractiveFlag.none,
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppTheme.radius),
+              child: SizedBox(
+                height: 220,
+                child: FlutterMap(
+              options: MapOptions(
+                initialCenter: latLng,
+                initialZoom: 14,
+                interactionOptions: const InteractionOptions(
+                  flags: InteractiveFlag.none,
+                ),
+              ),
+              children: [
+                TileLayer(
+                  urlTemplate:
+                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  userAgentPackageName: 'com.halisahakampusu.app',
+                ),
+                SimpleAttributionWidget(
+                  source: const Text('OpenStreetMap katkıcıları'),
+                ),
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      point: latLng,
+                      width: 38,
+                      height: 38,
+                      // İğnenin ucu konuma gelsin; ortalanınca yukarıda kalır.
+                      alignment: Alignment.topCenter,
+                      child: Icon(
+                        Icons.location_pin,
+                        size: 38,
+                        color: context.palette.gold,
                       ),
                     ),
-                    children: [
-                      TileLayer(
-                        urlTemplate:
-                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'com.halisahakampusu.app',
-                      ),
-                      MarkerLayer(
-                        markers: [
-                          Marker(
-                            point: latLng,
-                            width: 60,
-                            height: 60,
-                            child: const Icon(
-                              Icons.location_pin,
-                              size: 38,
-                              color: Colors.red,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                  ],
                 ),
+              ],
+            ),
               ),
             )
           else
-            Card(
-              color: context.palette.surface,
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Text(
-                  'Bu ilan için harita konumu seçilmemiş.',
-                  style: TextStyle(color: context.palette.textSoft),
-                ),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: context.palette.surface,
+                borderRadius: BorderRadius.circular(AppTheme.radius),
+              ),
+              child: Text(
+                'Bu rezervasyon için harita konumu seçilmemiş.',
+                style: TextStyle(color: context.palette.textSoft),
               ),
             ),
           if (hasLocation) ...[
@@ -647,41 +653,181 @@ class _MatchDetailScreenState extends State<MatchDetailScreen> {
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({this.icon, this.mark, required this.label, this.onTap});
+/// Uygulama temasından bağımsız, her zaman gece renklerinde.
+final ThemeData _nightTheme = AppTheme.dark;
 
-  final IconData? icon;
-  final Widget? mark;
-  final String label;
-  final VoidCallback? onTap;
+/// Maçın skorbord paneli: büyük başlama saati, başlık, konum ve kadro doluluğu.
+class _MatchHeader extends StatelessWidget {
+  const _MatchHeader({required this.match, this.onOpenMap});
+
+  final MatchListing match;
+  final VoidCallback? onOpenMap;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(4),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          children: [
-            mark ??
-                Icon(
-                  icon ?? Icons.circle,
-                  color: context.palette.muted,
-                  size: 18,
+    return Theme(
+      data: _nightTheme,
+      child: Builder(
+        builder: (context) {
+          final palette = context.palette;
+          final text = Theme.of(context).textTheme;
+          final status = matchStatus(match);
+          final panel = BorderRadius.circular(AppTheme.panelRadius);
+          // Zemin ayrı bir Hero: listedeki kartın zemini buraya büyüyerek
+          // gelir. Başlık kendi Hero'suyla uçtuğu için iç içe değiller.
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: Hero(
+                  tag: matchCardHeroTag(match.id),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: palette.surface,
+                      borderRadius: panel,
+                      border: Border.all(color: palette.line),
+                    ),
+                  ),
                 ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(color: context.palette.muted),
+              ),
+              ClipRRect(
+                borderRadius: panel,
+                child: CustomPaint(
+              painter: PitchLinesPainter(
+                color: palette.chalk.withValues(alpha: 0.07),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${formatLabel(match.format)}  ·  '
+                            '${matchAudiences[match.audience] ?? 'Genel'}',
+                            style: text.titleSmall?.copyWith(
+                              color: palette.textSoft,
+                            ),
+                          ),
+                        ),
+                        StatusBadge(label: status.$1, tone: status.$2),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    KickoffClock(
+                      when: match.startsAt,
+                      size: 56,
+                      color: palette.gold,
+                    ),
+                    const SizedBox(height: 16),
+                    Hero(
+                      tag: matchTitleHeroTag(match.id),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: Text(match.title, style: text.headlineSmall),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    InkWell(
+                      onTap: onOpenMap,
+                      borderRadius: BorderRadius.circular(6),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.place_outlined,
+                              size: 16,
+                              color: palette.muted,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                match.location,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.bodyMedium,
+                              ),
+                            ),
+                            if (onOpenMap != null)
+                              Icon(
+                                Icons.open_in_new,
+                                size: 16,
+                                color: palette.mint,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    RosterMeter(
+                      joined: match.joinedCount,
+                      capacity: match.maxPlayers,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      match.spotsLeft > 0
+                          ? '${match.spotsLeft} kişilik yer var'
+                          : 'Kadro tamam',
+                      style: text.bodySmall,
+                    ),
+                  ],
+                ),
               ),
             ),
-            if (onTap != null)
-              Icon(Icons.open_in_new, color: context.palette.mint, size: 16),
-          ],
-        ),
+              ),
+            ],
+          );
+        },
       ),
+    );
+  }
+}
+
+/// Bilgi satırı: simge karosu | etiket | değer.
+class _InfoLine extends StatelessWidget {
+  const _InfoLine({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final Widget icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final text = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: palette.mintSoft,
+            borderRadius: BorderRadius.circular(AppTheme.controlRadius),
+          ),
+          child: IconTheme(
+            data: IconThemeData(color: palette.mint),
+            child: Center(child: icon),
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(child: Text(label, style: text.bodyMedium)),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: text.titleSmall,
+          ),
+        ),
+      ],
     );
   }
 }

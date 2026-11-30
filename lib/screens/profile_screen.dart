@@ -12,7 +12,8 @@ import '../widgets/async_body.dart';
 import '../widgets/design_system.dart';
 import '../widgets/player_position_field.dart';
 import '../widgets/rise_in.dart';
-import '../widgets/pitch_badge.dart';
+import '../widgets/list_group.dart';
+import '../widgets/scoreboard.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.repository});
@@ -136,146 +137,75 @@ class _ProfileScreenState extends State<ProfileScreen> {
             emptyIcon: Icons.person_outline,
             emptyMessage: 'Profil henüz oluşmadı. Çıkış yapıp Google ile yeniden deneyin.',
             onRetry: _load,
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                RiseIn(
-                  index: 0,
-                  kind: MotionKind.drift,
-                  child: Card(
-                    color: context.palette.surface,
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        children: [
-                          CircleAvatar(
-                            radius: 38,
-                            backgroundColor: context.palette.mintDeep,
-                            backgroundImage: _profile?.avatarUrl == null
-                                ? null
-                                : NetworkImage(_profile!.avatarUrl!),
-                            child: _profile?.avatarUrl == null
-                                ? Icon(
-                                    Icons.person,
-                                    size: 44,
-                                    color: context.palette.onDeep,
-                                  )
-                                : null,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            _profile?.displayName ?? '',
-                            style: TextStyle(
-                              color: context.palette.text,
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
+            child: _profile == null
+                ? const SizedBox.shrink()
+                : ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      RiseIn(index: 0, child: _PlayerCard(profile: _profile!)),
+                      const SizedBox(height: 12),
+                      RiseIn(
+                        index: 1,
+                        child: FilledButton.icon(
+                          onPressed: _edit,
+                          icon: const Icon(Icons.edit_outlined),
+                          label: const Text('Profili düzenle'),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      const SectionLabel('Hesap'),
+                      RiseIn(
+                        index: 2,
+                        child: Column(
+                          children: [
+                            GroupedRow(
+                              index: 0,
+                              count: 3,
+                              onTap: _edit,
+                              child: ListRow(
+                                leading: const _SettingIcon(Icons.call_outlined),
+                                title: _profile!.phoneNumber ?? 'Telefon eklenmedi',
+                                subtitle:
+                                    'Görünürlük: ${phoneVisibilityLabel(_profile!.phoneVisibility)}',
+                                trailing: Icon(
+                                  Icons.chevron_right,
+                                  color: context.palette.muted,
+                                ),
+                              ),
                             ),
-                          ),
-                          if (email != null)
-                            Text(
-                              email,
-                              style: TextStyle(color: context.palette.textSoft),
+                            GroupedRow(
+                              index: 1,
+                              count: 3,
+                              onTap: () => _setDiscoverable(
+                                !_profile!.isDiscoverable,
+                              ),
+                              child: ListRow(
+                                leading: const _SettingIcon(
+                                  Icons.person_search_outlined,
+                                ),
+                                title: 'Beni bulabilsinler',
+                                subtitle:
+                                    'Organizatörler boş pozisyon için seni arayabilir.',
+                                trailing: Switch(
+                                  value: _profile!.isDiscoverable,
+                                  onChanged: _setDiscoverable,
+                                ),
+                              ),
                             ),
-                          if (_profile?.phoneNumber != null) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              _profile!.phoneNumber!,
-                              style: TextStyle(color: context.palette.textSoft),
+                            GroupedRow(
+                              index: 2,
+                              count: 3,
+                              child: ListRow(
+                                leading: const _SettingIcon(Icons.mail_outline),
+                                title: email ?? 'E-posta yok',
+                                subtitle: 'Google hesabı',
+                              ),
                             ),
                           ],
-                          const SizedBox(height: 16),
-                          Text(
-                            'Numara: ${phoneVisibilityLabel(_profile?.phoneVisibility)}',
-                            style: TextStyle(color: context.palette.textSoft),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '${_profile?.location ?? 'Konum belirtilmedi'} • ${_profile?.position ?? 'Pozisyon belirtilmedi'}',
-                            style: TextStyle(color: context.palette.textSoft),
-                          ),
-                          const SizedBox(height: 16),
-                          FilledButton.icon(
-                            onPressed: _edit,
-                            icon: const Icon(Icons.edit_outlined),
-                            label: const Text('Profili düzenle'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                RiseIn(
-                  index: 1,
-                  kind: MotionKind.drift,
-                  child: Card(
-                    color: context.palette.surface,
-                    child: SwitchListTile(
-                      secondary: Icon(
-                        Icons.person_search,
-                        color: context.palette.mint,
-                      ),
-                      title: Text(
-                        'Beni bulabilsinler',
-                        style: TextStyle(color: context.palette.text),
-                      ),
-                      subtitle: Text(
-                        'Açıkken organizatörler boş pozisyon için seni arayabilir.',
-                      ),
-                      value: _profile?.isDiscoverable ?? false,
-                      onChanged: _setDiscoverable,
-                    ),
-                  ),
-                ),
-                RiseIn(
-                  index: 2,
-                  kind: MotionKind.pop,
-                  child: Card(
-                    color: context.palette.surface,
-                    child: ListTile(
-                      leading: const PitchBadge(size: 32),
-                      title: Text(
-                        'Tamamlanan maç',
-                        style: TextStyle(color: context.palette.text),
-                      ),
-                      trailing: Text(
-                        '${_profile?.matchesPlayed ?? 0}',
-                        style: TextStyle(
-                          color: context.palette.text,
-                          fontSize: 18,
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ),
-                RiseIn(
-                  index: 3,
-                  kind: MotionKind.pop,
-                  child: Card(
-                    color: context.palette.surface,
-                    child: ListTile(
-                      leading: Icon(
-                        Icons.star,
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? context.palette.gold
-                            : context.palette.ink,
-                      ),
-                      title: Text(
-                        'Oyuncu puanı',
-                        style: TextStyle(color: context.palette.text),
-                      ),
-                      trailing: Text(
-                        '${_profile?.rating ?? 0}',
-                        style: TextStyle(
-                          color: context.palette.text,
-                          fontSize: 18,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
           ),
         ),
         Padding(
@@ -290,6 +220,172 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Uygulama temasından bağımsız, her zaman gece renklerinde.
+final ThemeData _nightTheme = AppTheme.dark;
+
+/// Oyuncu kartı: avatar, ad, mevki ve skorbord rakamlarıyla istatistikler.
+class _PlayerCard extends StatelessWidget {
+  const _PlayerCard({required this.profile});
+
+  final PlayerProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(
+      data: _nightTheme,
+      child: Builder(
+        builder: (context) {
+          final palette = context.palette;
+          final text = Theme.of(context).textTheme;
+          final position = profile.position?.trim() ?? '';
+          final location = profile.location?.trim() ?? '';
+          return Container(
+            decoration: BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(AppTheme.panelRadius),
+              border: Border.all(color: palette.line),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: CustomPaint(
+              painter: PitchLinesPainter(
+                color: palette.chalk.withValues(alpha: 0.06),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: palette.gold, width: 2),
+                      ),
+                      child: PersonAvatar(
+                        name: profile.displayName,
+                        url: profile.avatarUrl,
+                        size: 76,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      profile.displayName,
+                      textAlign: TextAlign.center,
+                      style: text.headlineSmall,
+                    ),
+                    if (location.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.place_outlined,
+                            size: 15,
+                            color: palette.muted,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              location,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.bodyMedium,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+                    Container(height: 1, color: palette.line),
+                    const SizedBox(height: 14),
+                    IntrinsicHeight(
+                      child: Row(
+                        children: [
+                          _Stat(
+                            value: '${profile.matchesPlayed}',
+                            label: 'Maç',
+                          ),
+                          VerticalDivider(color: palette.line, width: 1),
+                          _Stat(
+                            value: profile.rating > 0
+                                ? profile.rating.toStringAsFixed(1)
+                                : '–',
+                            label: 'Puan',
+                            color: palette.gold,
+                          ),
+                          VerticalDivider(color: palette.line, width: 1),
+                          _Stat(
+                            value: position.isEmpty ? '–' : position,
+                            label: 'Mevki',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.value, required this.label, this.color});
+
+  final String value;
+  final String label;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Expanded(
+      child: Column(
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: TextStyle(
+                fontFamily: AppTheme.displayFont,
+                fontSize: 28,
+                fontWeight: FontWeight.w700,
+                height: 1.05,
+                color: color ?? palette.text,
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingIcon extends StatelessWidget {
+  const _SettingIcon(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: palette.mintSoft,
+        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
+      ),
+      child: Icon(icon, size: 20, color: palette.mint),
     );
   }
 }
@@ -443,7 +539,10 @@ class _ProfileEditSheetState extends State<_ProfileEditSheet> {
                   padding: const EdgeInsets.only(top: 6, left: 12),
                   child: Text(
                     _positionError!,
-                    style: const TextStyle(color: Color(0xFFC24141), fontSize: 12),
+                    style: TextStyle(
+                      color: context.palette.danger,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               const SizedBox(height: 12),

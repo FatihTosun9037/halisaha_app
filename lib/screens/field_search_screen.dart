@@ -8,7 +8,8 @@ import '../data/list_page.dart';
 import '../models/field_venue.dart';
 import '../theme/app_theme.dart';
 import 'field_detail_screen.dart';
-import '../widgets/app_card.dart';
+import '../widgets/list_group.dart';
+import '../widgets/pitch_badge.dart';
 import '../widgets/async_body.dart';
 import '../widgets/design_system.dart';
 import '../widgets/nearby_pitch_rail.dart';
@@ -108,8 +109,12 @@ class _FieldSearchScreenState extends State<FieldSearchScreen> {
   }
 
   Widget _fieldCard(FieldVenue field, int index) {
-    final text = Theme.of(context).textTheme;
-    return AppCard(
+    final palette = context.palette;
+    final fee = field.hourlyFee.trim();
+    final hasFee = fee.isNotEmpty && RegExp(r'\d').hasMatch(fee);
+    return GroupedRow(
+      index: index,
+      count: _page.items.length,
       onTap: () async {
         final updated = await Navigator.of(context).push<FieldVenue>(
           MaterialPageRoute(
@@ -127,46 +132,22 @@ class _FieldSearchScreenState extends State<FieldSearchScreen> {
           );
         });
       },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(field.name, style: text.titleMedium),
-          const SizedBox(height: 6),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                Icons.place_outlined,
-                size: 16,
-                color: context.palette.muted,
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  field.location,
-                  style: text.bodyMedium?.copyWith(color: context.palette.text),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  field.rating <= 0
-                      ? '${field.hourlyFee}/saat'
-                      : '${field.rating.toStringAsFixed(1)} puan · ${field.hourlyFee}/saat',
-                  style: text.bodyMedium,
-                ),
-              ),
-              StatusBadge(
-                label: field.isOpen ? 'Açık' : 'Kapalı',
-                tone: field.isOpen ? StatusTone.positive : StatusTone.danger,
-              ),
-            ],
-          ),
-        ],
+      child: ListRow(
+        leading: const PitchBadge(size: 48),
+        title: field.name,
+        subtitle: field.location,
+        caption: MetaLine(
+          children: [
+            RatingLabel(rating: field.rating),
+            MetaText(
+              field.isOpen ? 'Açık' : 'Kapalı',
+              color: field.isOpen ? palette.turf : palette.danger,
+            ),
+          ],
+        ),
+        trailing: hasFee
+            ? ValueBlock(value: fee, unit: 'saatlik')
+            : const MetaText('Ücret yok'),
       ),
     );
   }
@@ -217,7 +198,6 @@ class _FieldSearchScreenState extends State<FieldSearchScreen> {
   @override
   Widget build(BuildContext context) {
     final query = _queryController.text.trim();
-    final text = Theme.of(context).textTheme;
 
     return Column(
       children: [
@@ -240,9 +220,9 @@ class _FieldSearchScreenState extends State<FieldSearchScreen> {
                     padding: const EdgeInsets.only(bottom: 24),
                     children: [
                       const NearbyPitchRail(scrollable: false),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                        child: Text('Kayıtlı sahalar', style: text.titleMedium),
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+                        child: SectionLabel('Kayıtlı sahalar'),
                       ),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),

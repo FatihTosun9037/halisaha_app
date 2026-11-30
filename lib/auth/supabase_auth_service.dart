@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../notifications/chat_push.dart';
 import '../supabase/supabase_config.dart';
 
 class SupabaseAuthService {
@@ -29,6 +30,7 @@ class SupabaseAuthService {
         final launched = await SupabaseConfig.client.auth.signInWithOAuth(
           OAuthProvider.google,
           redirectTo: redirectUri.toString(),
+          authScreenLaunchMode: LaunchMode.platformDefault,
         );
         if (!launched) {
           throw StateError('OAuth tarayıcısı açılamadı.');
@@ -92,5 +94,8 @@ class SupabaseAuthService {
     await SupabaseConfig.client.auth.getSessionFromUrl(Uri.parse(callbackUrl));
   }
 
-  Future<void> signOut() => SupabaseConfig.client.auth.signOut();
+  Future<void> signOut() async {
+    await ChatPush.forgetDevice();
+    await SupabaseConfig.client.auth.signOut();
+  }
 }

@@ -21,6 +21,8 @@ class _SelectMatchLocationScreenState extends State<SelectMatchLocationScreen> {
   String? _locationError;
   bool _isLocating = true;
   bool _mapReady = false;
+  // Kullanıcı haritaya dokunduysa geç gelen GPS sonucu seçimini ezmez.
+  bool _touched = false;
   final MapController _mapController = MapController();
 
   @override
@@ -34,12 +36,13 @@ class _SelectMatchLocationScreenState extends State<SelectMatchLocationScreen> {
     try {
       final location = await DeviceLocation.getCurrentLocation();
       if (!mounted) return;
+      final follow = widget.initialLocation == null && !_touched;
       setState(() {
         _deviceLocation = location;
-        if (widget.initialLocation == null) _selected = location;
+        if (follow) _selected = location;
         _isLocating = false;
       });
-      if (_mapReady) _mapController.move(location, 14);
+      if (follow && _mapReady) _mapController.move(location, 14);
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -83,18 +86,19 @@ class _SelectMatchLocationScreenState extends State<SelectMatchLocationScreen> {
           ),
         ],
       ),
-      body: _isLocating
-          ? const Center(child: CircularProgressIndicator())
-          : Stack(
+      // Harita hemen açılır; GPS sonucu gelince konuma kayar.
+      body: Stack(
               children: [
                 FlutterMap(
                   mapController: _mapController,
                   options: MapOptions(
-                    initialCenter: _deviceLocation ?? _selected,
+                    initialCenter:
+                        widget.initialLocation ?? _deviceLocation ?? _selected,
                     initialZoom: 14,
                     onMapReady: () {
                       _mapReady = true;
-                      if (_deviceLocation != null) {
+                      if (widget.initialLocation == null &&
+                          _deviceLocation != null) {
                         _mapController.move(_deviceLocation!, 14);
                       }
                     },
@@ -102,7 +106,10 @@ class _SelectMatchLocationScreenState extends State<SelectMatchLocationScreen> {
                       flags: InteractiveFlag.all,
                     ),
                     onTap: (tapPosition, point) {
-                      setState(() => _selected = point);
+                      setState(() {
+                        _touched = true;
+                        _selected = point;
+                      });
                     },
                   ),
                   children: [
@@ -111,16 +118,21 @@ class _SelectMatchLocationScreenState extends State<SelectMatchLocationScreen> {
                           'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                       userAgentPackageName: 'com.halisahakampusu.app',
                     ),
+                    SimpleAttributionWidget(
+                      source: const Text('OpenStreetMap katkıcıları'),
+                    ),
                     MarkerLayer(
                       markers: [
                         Marker(
                           point: _selected,
-                          width: 60,
-                          height: 60,
-                          child: const Icon(
+                          width: 38,
+                          height: 38,
+                          // İğnenin ucu seçilen noktaya gelsin.
+                          alignment: Alignment.topCenter,
+                          child: Icon(
                             Icons.location_pin,
                             size: 38,
-                            color: Colors.red,
+                            color: Theme.of(context).colorScheme.error,
                           ),
                         ),
                         if (_deviceLocation != null &&
@@ -139,6 +151,13 @@ class _SelectMatchLocationScreenState extends State<SelectMatchLocationScreen> {
                     ),
                   ],
                 ),
+                if (_isLocating)
+                  const Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: LinearProgressIndicator(minHeight: 3),
+                  ),
                 if (_locationError != null)
                   Positioned(
                     left: 12,

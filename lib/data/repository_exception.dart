@@ -36,8 +36,26 @@ String userVisibleError(Object error) {
   return genericErrorMessage;
 }
 
+/// Veritabanı fonksiyonlarımızdaki `raise exception '...'` satırları P0001 koduyla
+/// gelir ve metinleri kullanıcı için yazılmış Türkçe cümlelerdir. Yalnızca bu kod
+/// ekrana taşınır; Postgres'in kendi hata metinleri yine gizli kalır.
+const _serverMessageCode = 'P0001';
+const _maxServerMessageLength = 180;
+
 String mapPostgrestError(Object error, String fallback) {
   if (error is TimeoutException) return connectionErrorMessage;
+  if (error is ArgumentError) {
+    final message = error.message;
+    if (message is String && message.trim().isNotEmpty) return message.trim();
+    return fallback;
+  }
+  if (error is PostgrestException && error.code == _serverMessageCode) {
+    final message = error.message.trim();
+    if (message.isNotEmpty && message.length <= _maxServerMessageLength) {
+      return message;
+    }
+    return fallback;
+  }
   if (error is AuthException) {
     return 'Oturum doğrulanamadı. Lütfen tekrar giriş yapın.';
   }

@@ -52,16 +52,15 @@ class LineupBoard extends StatelessWidget {
             builder: (context, constraints) {
               return DecoratedBox(
                 decoration: BoxDecoration(
-                  color: Color.alphaBlend(
-                    context.palette.mint.withValues(alpha: 0.42),
-                    context.palette.ink,
-                  ),
+                  color: context.palette.mintDeep,
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Stack(
                   children: [
                     Positioned.fill(
-                      child: _PitchMarks(line: context.palette.gold),
+                      child: _PitchMarks(
+                        line: AppPalette.night.chalk.withValues(alpha: 0.55),
+                      ),
                     ),
                     for (final role in roles)
                       _RoleMarker(
@@ -140,7 +139,7 @@ class _Bench extends StatelessWidget {
             color: candidate.isEmpty
                 ? context.palette.surface
                 : context.palette.mintSoft,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppTheme.controlRadius),
             border: Border.all(color: context.palette.line),
           ),
           child: Padding(
@@ -276,11 +275,16 @@ class _PlayerToken extends StatelessWidget {
     final initial = slot.label.isEmpty ? '?' : slot.label[0].toUpperCase();
     final avatar = CircleAvatar(
       radius: compact ? 12 : 16,
-      backgroundColor: context.palette.mint,
+      // Saha zemini her temada koyu yeşil; üstündeki oyuncu sarı durur.
+      backgroundColor: caption != null
+          ? AppPalette.night.gold
+          : context.palette.mint,
       child: Text(
         initial,
         style: TextStyle(
-          color: context.palette.onMint,
+          color: caption != null
+              ? AppPalette.night.onMint
+              : context.palette.onMint,
           fontWeight: FontWeight.w800,
           fontSize: compact ? 11 : 14,
         ),
@@ -302,7 +306,7 @@ class _PlayerToken extends StatelessWidget {
         else
           Text(
             slot.label,
-            style: TextStyle(color: context.palette.onDeep, fontSize: 12),
+            style: TextStyle(color: context.palette.text, fontSize: 12),
           ),
       ],
     );

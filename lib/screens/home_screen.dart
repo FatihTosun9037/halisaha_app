@@ -4,10 +4,13 @@ import '../data/list_page.dart';
 import '../data/repository_exception.dart';
 import '../data/match_repository.dart';
 import '../models/match_listing.dart';
+import '../theme/app_theme.dart';
 import '../utils/date_format.dart';
+import '../utils/text_fold.dart';
 import '../widgets/async_body.dart';
 import '../widgets/design_system.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/goal_celebration.dart';
 import '../widgets/match_card.dart';
 import '../widgets/paged_list_view.dart';
 import 'create_match_screen.dart';
@@ -69,12 +72,12 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   List<MatchListing> get _visible {
-    final query = _searchController.text.trim().toLowerCase();
+    final query = foldForSearch(_searchController.text.trim());
     final items = [..._page.items];
     if (query.isNotEmpty) {
       items.retainWhere((match) {
-        return match.title.toLowerCase().contains(query) ||
-            match.location.toLowerCase().contains(query);
+        return foldForSearch(match.title).contains(query) ||
+            foldForSearch(match.location).contains(query);
       });
     }
     if (_calendar || _sort == _ReservationSort.soonest) {
@@ -132,6 +135,7 @@ class _HomeScreenState extends State<HomeScreen> {
       MaterialPageRoute(builder: (_) => const CreateMatchScreen()),
     );
     if (created == true && mounted) {
+      showGoalCelebration(context);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Rezervasyon kaydedildi.')),
       );
@@ -201,7 +205,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final confirmed = await confirmAction(
       context,
-      title: 'İlanı sil',
+      title: 'Rezervasyonu sil',
       message: 'Bu rezervasyon kalıcı olarak silinir.',
       confirmLabel: 'Sil',
       destructive: true,
@@ -215,7 +219,7 @@ class _HomeScreenState extends State<HomeScreen> {
       await _reload();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('İlan silindi.')),
+        const SnackBar(content: Text('Rezervasyon silindi.')),
       );
     } catch (error) {
       if (!mounted) return;
@@ -305,15 +309,24 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           if (wide && visible.isNotEmpty)
-            const Padding(
-              padding: EdgeInsets.fromLTRB(32, 0, 32, 4),
-              child: Row(
-                children: [
-                  Expanded(flex: 3, child: Text('Maç')),
-                  Expanded(flex: 2, child: Text('Tarih')),
-                  Expanded(flex: 2, child: Text('Saha')),
-                  SizedBox(width: 220),
-                ],
+            // Sütunlar MatchCard'ın geniş düzeniyle hizalıdır.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(35, 4, 35, 6),
+              child: DefaultTextStyle(
+                style: Theme.of(context).textTheme.labelMedium!.copyWith(
+                  color: context.palette.muted,
+                ),
+                child: const Row(
+                  children: [
+                    SizedBox(width: 109, child: Text('Başlama')),
+                    Expanded(flex: 3, child: Text('Maç')),
+                    SizedBox(width: 12),
+                    Expanded(flex: 2, child: Text('Saha')),
+                    SizedBox(width: 12),
+                    SizedBox(width: 140, child: Text('Kadro')),
+                    SizedBox(width: 220),
+                  ],
+                ),
               ),
             ),
           Expanded(
@@ -361,10 +374,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           children: [
                             if (_newDay(visible, index))
                               Padding(
-                                padding: const EdgeInsets.only(bottom: 8, top: 4),
-                                child: Text(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: SectionLabel(
                                   formatMatchDay(match.startsAt),
-                                  style: Theme.of(context).textTheme.titleMedium,
                                 ),
                               ),
                             MatchCard(

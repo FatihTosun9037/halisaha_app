@@ -4,9 +4,11 @@ import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/nearby_pitch_search.dart';
+import '../data/repository_exception.dart';
 import '../theme/app_theme.dart';
 import '../utils/device_location.dart';
-import 'app_card.dart';
+import 'design_system.dart';
+import 'list_group.dart';
 
 class NearbyPitchRail extends StatefulWidget {
   const NearbyPitchRail({
@@ -53,7 +55,7 @@ class _NearbyPitchRailState extends State<NearbyPitchRail> {
       setState(() => _pitches = pitches);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _error = '$error');
+      setState(() => _error = userVisibleError(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -66,22 +68,12 @@ class _NearbyPitchRailState extends State<NearbyPitchRail> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Yakınındaki sahalar',
-                  style: TextStyle(
-                    color: palette.text,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
-              if (_error != null)
-                TextButton(onPressed: _load, child: const Text('Yenile')),
-            ],
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: SectionLabel(
+            'Yakınındaki sahalar',
+            trailing: _error == null
+                ? null
+                : TextButton(onPressed: _load, child: const Text('Yenile')),
           ),
         ),
         if (_loading)
@@ -104,14 +96,15 @@ class _NearbyPitchRailState extends State<NearbyPitchRail> {
           )
         else if (widget.scrollable)
           Expanded(
-            child: ListView.separated(
+            child: ListView.builder(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               itemCount: _pitches.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 4),
               itemBuilder: (context, index) {
                 final pitch = _pitches[index];
                 return _PitchTile(
                   pitch: pitch,
+                  index: index,
+                  count: _pitches.length,
                   onTap: () => _openPitch(context, pitch),
                 );
               },
@@ -122,10 +115,12 @@ class _NearbyPitchRailState extends State<NearbyPitchRail> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
               children: [
-                for (final pitch in _pitches)
+                for (var i = 0; i < _pitches.length; i++)
                   _PitchTile(
-                    pitch: pitch,
-                    onTap: () => _openPitch(context, pitch),
+                    pitch: _pitches[i],
+                    index: i,
+                    count: _pitches.length,
+                    onTap: () => _openPitch(context, _pitches[i]),
                   ),
               ],
             ),
@@ -145,64 +140,43 @@ class _NearbyPitchRailState extends State<NearbyPitchRail> {
 }
 
 class _PitchTile extends StatelessWidget {
-  const _PitchTile({required this.pitch, required this.onTap});
+  const _PitchTile({
+    required this.pitch,
+    required this.index,
+    required this.count,
+    required this.onTap,
+  });
 
   final NearbyPitch pitch;
+  final int index;
+  final int count;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final text = Theme.of(context).textTheme;
     final location = pitch.area.trim();
-    return AppCard(
+    return GroupedRow(
+      index: index,
+      count: count,
       onTap: onTap,
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: palette.mintSoft,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(Icons.stadium_outlined, color: palette.mint),
+      child: ListRow(
+        leading: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: palette.mintSoft,
+            borderRadius: BorderRadius.circular(AppTheme.controlRadius),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(pitch.name, style: text.titleMedium),
-                const SizedBox(height: 4),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.place_outlined, size: 16, color: palette.muted),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        location.isEmpty ? 'Konum ayrıntısı yok' : location,
-                        style: text.bodyMedium?.copyWith(color: palette.text),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  formatDistance(pitch.distanceMeters),
-                  style: text.labelLarge?.copyWith(
-                    color: palette.mint,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Icon(Icons.chevron_right, color: palette.muted),
-        ],
+          child: Icon(Icons.near_me_outlined, color: palette.mint, size: 22),
+        ),
+        title: pitch.name,
+        subtitle: location.isEmpty ? 'Konum ayrıntısı yok' : location,
+        trailing: ValueBlock(
+          value: formatDistance(pitch.distanceMeters),
+          unit: 'uzakta',
+          color: palette.mint,
+        ),
       ),
     );
   }
@@ -298,12 +272,16 @@ class _PitchMap extends StatelessWidget {
             urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
             userAgentPackageName: 'com.halisahakampusu.app',
           ),
+          SimpleAttributionWidget(
+            source: const Text('OpenStreetMap katkıcıları'),
+          ),
           MarkerLayer(
             markers: [
               Marker(
                 point: point,
-                width: 36,
-                height: 36,
+                width: 32,
+                height: 32,
+                alignment: Alignment.topCenter,
                 child: Icon(
                   Icons.location_pin,
                   color: context.palette.clay,

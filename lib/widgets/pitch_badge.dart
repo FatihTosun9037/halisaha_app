@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import 'animated_pitch_mark.dart';
 
-/// Yukarıdan bakılan küçük halı saha. Listelerde ve profilde durur.
+/// Küçük saha rozeti: koyu çim karo üstünde tebeşir saha çizimi ve sarı top.
+/// Açılıştaki işaretle aynı çizim, hareketsiz.
 class PitchBadge extends StatelessWidget {
   const PitchBadge({super.key, required this.size});
 
@@ -11,70 +13,27 @@ class PitchBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    return CustomPaint(
-      size: Size.square(size),
-      painter: _PitchBadgePainter(
-        grass: dark ? const Color(0xFF06202A) : palette.mintDeep,
-        stripe: dark ? const Color(0xFF0A3340) : const Color(0xFF4E163F),
-        line: palette.gold,
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: palette.mintDeep,
+        borderRadius: BorderRadius.circular(size * 0.26),
+      ),
+      alignment: Alignment.center,
+      child: SizedBox(
+        width: size * 0.46,
+        height: size * 0.46 * PitchMarkPainter.aspect,
+        child: CustomPaint(
+          painter: PitchMarkPainter(
+            progress: 1,
+            line: AppPalette.night.chalk.withValues(alpha: 0.9),
+            ball: AppPalette.night.gold,
+            strokeScale: 0.9,
+          ),
+        ),
       ),
     );
-  }
-}
-
-class _PitchBadgePainter extends CustomPainter {
-  const _PitchBadgePainter({
-    required this.grass,
-    required this.stripe,
-    required this.line,
-  });
-
-  final Color grass;
-  final Color stripe;
-  final Color line;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final field = RRect.fromRectAndRadius(
-      Rect.fromLTWH(
-        size.width * 0.12,
-        size.height * 0.08,
-        size.width * 0.76,
-        size.height * 0.84,
-      ),
-      Radius.circular(size.width * 0.08),
-    );
-    canvas.drawRRect(field, Paint()..color = grass);
-    canvas.save();
-    canvas.clipRRect(field);
-    final band = field.height / 6;
-    for (var i = 0; i < 6; i += 2) {
-      canvas.drawRect(
-        Rect.fromLTWH(field.left, field.top + band * i, field.width, band),
-        Paint()..color = stripe,
-      );
-    }
-    canvas.restore();
-
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * 0.045
-      ..color = line;
-    canvas.drawRRect(field.deflate(size.width * 0.06), stroke);
-    final inner = field.deflate(size.width * 0.06);
-    canvas.drawLine(
-      Offset(inner.left, inner.center.dy),
-      Offset(inner.right, inner.center.dy),
-      stroke,
-    );
-    canvas.drawCircle(inner.center, inner.width * 0.16, stroke);
-    canvas.drawCircle(inner.center, size.width * 0.025, Paint()..color = line);
-  }
-
-  @override
-  bool shouldRepaint(covariant _PitchBadgePainter oldDelegate) {
-    return oldDelegate.grass != grass || oldDelegate.line != line;
   }
 }
 

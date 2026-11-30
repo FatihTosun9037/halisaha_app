@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
-import '../widgets/animated_pitch_mark.dart';
+import '../widgets/match_scene.dart';
 
 /// Completes once the first frame is actually on screen. Falls back after
 /// [fallback] where the engine never reports frame timings.
@@ -18,6 +18,13 @@ Future<void> firstFrameShown({
   );
 }
 
+/// Açılış: tam ekran gece maçı sahnesi (Lottie). Top gökten düşer, oyuncu
+/// karşılar, vurur, top ağlara gider. Sahne ekranı tamamen kaplar, sanal
+/// kamera aksiyonu takip eder. Sahne açılış süresine sığacak şekilde
+/// intro sayacına bağlı oynar; gol anında ismin üstünde "GOL!" patlar.
+///
+/// Animasyon dosyası [animationAsset] yolunda durur. Dosya yoksa ya da
+/// açılamazsa uygulama çökmez; yerine çizilen saha logosu gösterilir.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key, this.onFinished, this.progress});
 
@@ -28,6 +35,13 @@ class SplashScreen extends StatefulWidget {
 
   static const title = 'Halı Saha Kampüsü';
   static const introDuration = Duration(milliseconds: 4600);
+  static const animationAsset = MatchScene.asset;
+
+  /// Topun ağlara girdiği an (intro ilerlemesi olarak, 0–1).
+  static const goalAt = 0.85;
+
+  /// "Animasyonları azalt" açıkken gösterilen tek kare (vuruş anı).
+  static const stillFrame = 0.44;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -39,17 +53,27 @@ class _SplashScreenState extends State<SplashScreen>
     vsync: this,
     duration: SplashScreen.introDuration,
   );
-  late final AnimationController _glow = AnimationController(
+
+  /// Yükleme çubuğunun "nefes alması" için sürekli dönen saat.
+  late final AnimationController _pulse = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 2800),
+    duration: const Duration(milliseconds: 1400),
   );
   double _shown = 0.04;
+  var _started = false;
 
   @override
   void initState() {
     super.initState();
-    _glow.repeat();
     _play();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (!context.reduceMotion) _pulse.repeat();
   }
 
   Future<void> _play() async {
@@ -62,7 +86,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void dispose() {
     _intro.dispose();
-    _glow.dispose();
+    _pulse.dispose();
     super.dispose();
   }
 
@@ -71,108 +95,111 @@ class _SplashScreenState extends State<SplashScreen>
     if (boot != null && boot >= 1) return 1;
     final intro = _intro.value * 0.7;
     final external = boot ?? intro;
-    final creep = (0.5 + 0.5 * math.sin(_glow.value * 2 * math.pi)) * 0.035;
+    // Çubuk dursa bile hafifçe "nefes alır".
+    final creep = math.sin(_pulse.value * math.pi) * 0.03;
     return math.min(0.94, math.max(intro, external) + creep);
   }
 
   String _status(double value) {
-    if (value >= 0.98) return 'Hazır';
-    if (value >= 0.75) return 'Bağlantı kuruluyor';
-    if (value >= 0.35) return 'Saha yükleniyor';
-    return 'Arayüz hazırlanıyor';
+    if (value >= 0.98) return 'Hazır, düdük çalıyor';
+    if (value >= 0.75) return 'Kadro toplanıyor';
+    if (value >= 0.35) return 'Saha hazırlanıyor';
+    return 'Isınma turu';
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final reduce = context.reduceMotion;
+    // Sahne intro sayacıyla oynar: yükleme ne kadar sürerse sürsün
+    // animasyon açılış süresine tam sığar.
+    final Animation<double> scene = reduce
+        ? const AlwaysStoppedAnimation(SplashScreen.stillFrame)
+        : _intro;
+
     return Scaffold(
       backgroundColor: palette.scaffold,
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              palette.mint.withValues(alpha: 0.16),
-              palette.scaffold,
-              palette.scaffold,
-            ],
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Sahne bütün ekranı kaplar; sanal kamera aksiyonu takip ederek
+          // sağa sola kayar. Ekran daha büyük bir resme açılan pencere gibi.
+          MatchScene(progress: scene),
+          // Üstte hafif, altta koyu geçiş: durum çubuğu ve yazılar okunsun.
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: const [0, 0.16, 0.55, 0.78, 1],
+                colors: [
+                  palette.scaffold.withValues(alpha: 0.4),
+                  palette.scaffold.withValues(alpha: 0),
+                  palette.scaffold.withValues(alpha: 0),
+                  palette.scaffold.withValues(alpha: 0.8),
+                  palette.scaffold,
+                ],
+              ),
+            ),
           ),
-        ),
-        child: AnimatedBuilder(
-          animation: Listenable.merge([
-            _intro,
-            _glow,
-            if (widget.progress != null) widget.progress!,
-          ]),
-          builder: (context, _) {
-            final target = _target();
-            _shown += (target - _shown) * 0.08;
-            if ((target - _shown).abs() < 0.004) _shown = target;
-            final drift = math.sin(_glow.value * 2 * math.pi);
+          AnimatedBuilder(
+            animation: Listenable.merge([
+              _intro,
+              _pulse,
+              if (widget.progress != null) widget.progress!,
+            ]),
+            builder: (context, _) {
+              final target = _target();
+              _shown += (target - _shown) * 0.08;
+              if ((target - _shown).abs() < 0.004) _shown = target;
+              final goal = reduce
+                  ? 0.0
+                  : ((_intro.value - SplashScreen.goalAt) / 0.08).clamp(
+                      0.0,
+                      1.0,
+                    );
 
-            return Stack(
-              children: [
-                _GlowOrb(
-                  alignment: Alignment(-0.8, -0.72 + drift * 0.04),
-                  color: palette.sky,
-                  diameter: 180,
-                ),
-                _GlowOrb(
-                  alignment: Alignment(0.9, 0.15 - drift * 0.05),
-                  color: palette.clay,
-                  diameter: 150,
-                ),
-                _GlowOrb(
-                  alignment: Alignment(-0.2, 0.85 + drift * 0.03),
-                  color: palette.mint,
-                  diameter: 200,
-                ),
-                Center(
+              return SafeArea(
+                child: Align(
+                  alignment: Alignment.bottomCenter,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    padding: const EdgeInsets.fromLTRB(28, 0, 28, 40),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Transform.scale(
-                          scale:
-                              (0.86 +
-                                      0.14 *
-                                          Curves.easeOutBack
-                                              .transform(_intro.value)
-                                              .clamp(0.0, 1.12))
-                                  .toDouble(),
-                          child: AnimatedPitchMark(
-                            turn: _glow.value,
-                            size: 168,
-                          ),
-                        ),
-                        const SizedBox(height: 22),
+                        _GoalBurst(progress: goal),
+                        const SizedBox(height: 6),
                         Opacity(
                           key: const Key('splash-title-fade'),
                           opacity: 1,
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              SplashScreen.title,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: palette.text,
-                                fontSize: 36,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.2,
-                                height: 1.15,
-                                shadows: [
-                                  Shadow(
-                                    color: palette.gold.withValues(alpha: 0.55),
-                                    blurRadius: 18,
-                                  ),
-                                ],
+                          child: Transform.scale(
+                            // Gol anında isim bir kez nabız gibi atar.
+                            scale: 1 + 0.06 * math.sin(goal * math.pi),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                SplashScreen.title,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontFamily: AppTheme.displayFont,
+                                  color: palette.text,
+                                  fontSize: 42,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.05,
+                                  shadows: [
+                                    Shadow(
+                                      color: palette.ink.withValues(
+                                        alpha: 0.7,
+                                      ),
+                                      blurRadius: 16,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ),
-                        const SizedBox(height: 22),
+                        const SizedBox(height: 18),
                         Text(
                           _status(_shown),
                           style: TextStyle(
@@ -182,52 +209,64 @@ class _SplashScreenState extends State<SplashScreen>
                           ),
                         ),
                         const SizedBox(height: 10),
-                        _LoadBar(value: _shown, shimmer: _glow.value),
+                        _LoadBar(value: _shown),
                         const SizedBox(height: 8),
                         Text(
                           '${(_shown * 100).round()}%',
                           style: TextStyle(
+                            fontFamily: AppTheme.displayFont,
                             color: palette.mint,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.6,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
                     ),
                   ),
                 ),
-              ],
-            );
-          },
-        ),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
 }
 
-class _GlowOrb extends StatelessWidget {
-  const _GlowOrb({
-    required this.alignment,
-    required this.color,
-    required this.diameter,
-  });
+/// Gol anında ismin üstünde beliren "GOL!" yazısı: küçükten yaylanarak
+/// büyür. Gol öncesi yer tutar ama görünmez, böylece düzen kaymaz.
+class _GoalBurst extends StatelessWidget {
+  const _GoalBurst({required this.progress});
 
-  final Alignment alignment;
-  final Color color;
-  final double diameter;
+  final double progress;
 
   @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: alignment,
-      child: Container(
-        width: diameter,
-        height: diameter,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [color.withValues(alpha: 0.28), color.withValues(alpha: 0)],
+    final palette = context.palette;
+    final pop = Curves.elasticOut.transform(progress);
+    return SizedBox(
+      height: 44,
+      child: Opacity(
+        opacity: progress.clamp(0.0, 1.0),
+        child: Transform.scale(
+          scale: 0.4 + 0.6 * pop,
+          child: Text(
+            'GOL!',
+            style: TextStyle(
+              fontFamily: AppTheme.displayFont,
+              color: palette.gold,
+              fontSize: 38,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 3,
+              height: 1.1,
+              shadows: [
+                Shadow(
+                  color: palette.ink.withValues(alpha: 0.7),
+                  blurRadius: 14,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -235,55 +274,59 @@ class _GlowOrb extends StatelessWidget {
   }
 }
 
+/// Yükleme çubuğu; dolan kısmın ucunda küçük bir top yuvarlanır.
 class _LoadBar extends StatelessWidget {
-  const _LoadBar({required this.value, required this.shimmer});
+  const _LoadBar({required this.value});
 
   final double value;
-  final double shimmer;
+
+  static const _width = 228.0;
+  static const _ball = 14.0;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final shown = value.clamp(0.04, 1.0);
+    final fill = _width * shown;
     return Semantics(
       label: 'Yükleme',
       value: '${(shown * 100).round()}%',
       child: SizedBox(
         key: const Key('splash-load-bar'),
-        width: 228,
-        height: 8,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: ColoredBox(
-            color: palette.line,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: shown,
-                heightFactor: 1,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment(-1.2 + shimmer * 2.4, 0),
-                      end: Alignment(-0.2 + shimmer * 2.4, 0),
-                      colors: [
-                        palette.sky,
-                        palette.mint,
-                        palette.gold,
-                        palette.mint,
-                      ],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: palette.mint.withValues(alpha: 0.7),
-                        blurRadius: 12,
-                      ),
-                    ],
-                  ),
+        width: _width,
+        height: _ball,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.centerLeft,
+          children: [
+            Container(
+              height: 8,
+              decoration: BoxDecoration(
+                color: palette.line,
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            Container(
+              width: fill,
+              height: 8,
+              decoration: BoxDecoration(
+                color: palette.mint,
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            Positioned(
+              left: (fill - _ball / 2).clamp(0.0, _width - _ball),
+              child: Transform.rotate(
+                // Kat edilen yol kadar döner (yol / yarıçap).
+                angle: fill / (_ball / 2),
+                child: Icon(
+                  Icons.sports_soccer,
+                  size: _ball,
+                  color: palette.text,
                 ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
