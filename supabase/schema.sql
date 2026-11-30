@@ -1,6 +1,9 @@
 -- Bu dosya bos bir Supabase projesinin ilk kurulum semasidir.
 -- Mevcut veritabaninda tekrar calistirmak yerine supabase/migrations altindaki
 -- tarihli migration dosyalarini kullanin.
+--
+-- GUNCEL: 20261105_consent_invites_and_hardening.sql dahil tum migration'larin
+-- son halini icerir. Yeni bir migration eklediginizde bu dosyayi da guncelleyin.
 
 -- Uygulama profilleri. id, Supabase Auth kullanici kimligiyle aynidir.
 -- Auth kullanicisi silinirse ilgili profil ve profile bagli veriler de silinir.
@@ -24,6 +27,10 @@ create table public.profile_contacts (
   phone_number text not null
     constraint profile_contacts_phone_number_format
     check (phone_number ~ '^[+][1-9][0-9]{9,14}$'),
+  -- hidden: kimse gormez. organizer: yalnizca organizator. match: tum kadro.
+  visibility text not null default 'match'
+    constraint profile_contacts_visibility_check
+    check (visibility in ('hidden', 'organizer', 'match')),
   updated_at timestamptz not null default now()
 );
 
@@ -35,6 +42,8 @@ create table public.fields (
   rating numeric not null default 0,
   hourly_fee text not null default 'Belirtilmedi',
   is_open boolean not null default true,
+  latitude double precision,
+  longitude double precision,
   created_at timestamptz not null default now(),
   unique (name, location)
 );
@@ -52,6 +61,14 @@ create table public.matches (
   fee_per_person text,
   latitude double precision,
   longitude double precision,
+  -- Kadro bicimi kapasiteyi belirler (5v5 = 10 kisi). create_match hesaplar.
+  format text not null default '5v5'
+    constraint matches_format_check
+    check (format in ('5v5', '6v6', '7v7', '8v8', '11v11')),
+  -- public: herkes gorur. circle: yalnizca davetliler gorur ve katilir.
+  audience text not null default 'public'
+    constraint matches_audience_check
+    check (audience in ('public', 'circle')),
   status text not null default 'open'
     check (status in ('open', 'cancelled', 'completed')),
   created_at timestamptz not null default now(),
@@ -253,15 +270,18 @@ create policy "Authenticated users can read fields"
 on public.fields for select to authenticated
 using (true);
 
--- Oturum acmis kullanicilar mac ilanlarini okuyabilir.
-create policy "Authenticated users can read matches"
-on public.matches for select to authenticated
-using (true);
+-- Mac okuma politikasi davet tablolarina baktigi icin dosyanin sonunda,
+-- "Davetler ve dizilis" bolumunde tanimlanir.
 
 -- Mac satiri yalnizca public.create_match ile eklenir.
 -- authenticated rolunun dogrudan INSERT yetkisi yoktur.
 revoke insert on table public.matches from public, anon, authenticated;
-grant select, update, delete on table public.matches to authenticated;
+revoke update on table public.matches from authenticated;
+grant select, delete on table public.matches to authenticated;
+
+-- Kapasite, bicim, tarih, kitle ve organizator istemciden degistirilemez.
+grant update (title, location, needed_position, fee_per_person, latitude, longitude, status)
+  on table public.matches to authenticated;
 
 -- Maci yalnizca organizatoru guncelleyebilir veya silebilir.
 create policy "Organizers can update their own matches"
@@ -283,11 +303,13 @@ create policy "Users can join as themselves"
 on public.match_participants for insert to authenticated
 with check (user_id = (select auth.uid()));
 
-create policy "Users or organizers can remove a participant"
+-- Herkes yalnizca kendi katilimini siler; organizator kendi macindan ayrilamaz.
+-- Baskasini cikarmak remove_match_player RPC'si ile yapilir.
+create policy "Users can leave matches they do not organize"
 on public.match_participants for delete to authenticated
 using (
   user_id = (select auth.uid())
-  or exists (
+  and not exists (
     select 1
     from public.matches
     where matches.id = match_participants.match_id
@@ -303,18 +325,20 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  row_data jsonb := to_jsonb(new);
+  target_id uuid := coalesce(
+    (row_data ->> 'user_id')::uuid,
+    (row_data ->> 'organizer_id')::uuid
+  );
 begin
-  if not exists (
+  if target_id is not null and not exists (
     select 1
     from public.profiles p
-    where p.id = coalesce(new.user_id, new.organizer_id)
+    where p.id = target_id
   ) then
     insert into public.profiles (id, display_name, avatar_url)
-    values (
-      coalesce(new.user_id, new.organizer_id),
-      'Oyuncu',
-      null
-    )
+    values (target_id, 'Oyuncu', null)
     on conflict (id) do nothing;
   end if;
 
@@ -331,7 +355,8 @@ create trigger matches_ensure_organizer_profile
 before insert on public.matches
 for each row execute function public.ensure_profile_exists_for_user();
 
--- Katilim eklenmeden once sunucu tarafinda kimlik, mac durumu, telefon ve kapasiteyi dogrular.
+-- Katilim eklenmeden once sunucu tarafinda kimlik, mac durumu, telefon, davet ve kapasiteyi dogrular.
+-- Herkes yalnizca kendini ekler; cevre macinda iki davet turunden biri gerekir.
 -- Mac satirindaki FOR UPDATE kilidi eszamanli katilimlarin kontenjani asmasini engeller.
 create function public.guard_match_participant_insert()
 returns trigger
@@ -342,8 +367,9 @@ as $$
 declare
   match_data public.matches%rowtype;
   participant_count integer;
+  caller_id uuid := auth.uid();
 begin
-  if auth.uid() is null or new.user_id <> auth.uid() then
+  if caller_id is null or new.user_id is distinct from caller_id then
     raise exception 'Yalnızca kendi hesabınızla maça katılabilirsiniz.';
   end if;
 
@@ -365,6 +391,21 @@ begin
     where user_id = new.user_id
   ) then
     raise exception 'Maça katılmak için profilinize telefon numarası ekleyin.';
+  end if;
+
+  if match_data.audience = 'circle'
+     and match_data.organizer_id is distinct from new.user_id
+     and not exists (
+       select 1 from public.match_invites
+       where match_id = new.match_id
+         and invited_user_id = new.user_id
+     )
+     and not exists (
+       select 1 from public.match_player_invites
+       where match_id = new.match_id
+         and user_id = new.user_id
+     ) then
+    raise exception 'Bu etkinliğe yalnızca davetliler katılabilir.';
   end if;
 
   select count(*) into participant_count
@@ -394,7 +435,9 @@ create function public.create_match(
   p_needed_position text,
   p_fee_per_person text,
   p_latitude double precision,
-  p_longitude double precision
+  p_longitude double precision,
+  p_format text,
+  p_audience text
 )
 returns uuid
 language plpgsql
@@ -404,9 +447,42 @@ as $$
 declare
   caller_id uuid := auth.uid();
   created_match_id uuid;
+  capacity smallint;
+  clean_title text := btrim(coalesce(p_title, ''));
+  clean_location text := btrim(coalesce(p_location, ''));
 begin
   if caller_id is null then
     raise exception 'Oturum bulunamadı.';
+  end if;
+
+  if char_length(clean_title) not between 3 and 100 then
+    raise exception 'Başlık 3 ile 100 karakter arasında olmalıdır.';
+  end if;
+
+  if char_length(clean_location) not between 2 and 200 then
+    raise exception 'Konum 2 ile 200 karakter arasında olmalıdır.';
+  end if;
+
+  if p_starts_at is null or p_starts_at <= now() - interval '1 minute' then
+    raise exception 'Maç tarihi şu andan sonra olmalıdır.';
+  end if;
+
+  if p_starts_at > now() + interval '1 year' then
+    raise exception 'Maç en fazla bir yıl sonrasına planlanabilir.';
+  end if;
+
+  if (p_latitude is null) <> (p_longitude is null)
+     or (p_latitude is not null and p_latitude not between -90 and 90)
+     or (p_longitude is not null and p_longitude not between -180 and 180) then
+    raise exception 'Harita konumu geçersiz.';
+  end if;
+
+  if p_format is null or p_format not in ('5v5', '6v6', '7v7', '8v8', '11v11') then
+    raise exception 'Kadro biçimi geçersiz.';
+  end if;
+
+  if p_audience is null or p_audience not in ('public', 'circle') then
+    raise exception 'Etkinlik tipi geçersiz.';
   end if;
 
   if not exists (
@@ -416,12 +492,24 @@ begin
     raise exception 'Maç oluşturmak için profilinize telefon numarası ekleyin.';
   end if;
 
+  -- p_max_players uyumluluk için durur; kapasite biçimden hesaplanır.
+  capacity := case p_format
+    when '5v5' then 10
+    when '6v6' then 12
+    when '7v7' then 14
+    when '8v8' then 16
+    else 22
+  end;
+
   insert into public.matches (
     organizer_id, title, starts_at, location, max_players,
-    needed_position, fee_per_person, latitude, longitude
+    format, audience, needed_position, fee_per_person, latitude, longitude
   ) values (
-    caller_id, p_title, p_starts_at, p_location, p_max_players,
-    p_needed_position, p_fee_per_person, p_latitude, p_longitude
+    caller_id, clean_title, p_starts_at, clean_location, capacity,
+    p_format, p_audience,
+    nullif(btrim(coalesce(p_needed_position, '')), ''),
+    nullif(btrim(coalesce(p_fee_per_person, '')), ''),
+    p_latitude, p_longitude
   ) returning id into created_match_id;
 
   insert into public.match_participants (match_id, user_id)
@@ -432,10 +520,11 @@ end;
 $$;
 
 -- RPC'leri anonim erisime kapat, yalnizca oturum acmis kullanicilara ac.
-revoke all on function public.create_match(text, timestamptz, text, smallint, text, text, double precision, double precision) from public, anon;
-grant execute on function public.create_match(text, timestamptz, text, smallint, text, text, double precision, double precision) to authenticated;
+revoke all on function public.create_match(text, timestamptz, text, smallint, text, text, double precision, double precision, text, text) from public, anon;
+grant execute on function public.create_match(text, timestamptz, text, smallint, text, text, double precision, double precision, text, text) to authenticated;
 
 -- Telefonlari yalnizca ilgili maca katilmis bir kullaniciya dondurur.
+-- Numaranin sahibinin gorunurluk ayari (hidden / organizer / match) uygulanir.
 -- Telefon tablosu RLS ile kapali oldugundan bu kontrollu RPC kullanilir.
 create function public.get_match_contacts(requested_match_id uuid)
 returns table (id uuid, display_name text, phone_number text)
@@ -444,17 +533,34 @@ stable
 security definer
 set search_path = ''
 as $$
+declare
+  caller_id uuid := auth.uid();
+  caller_is_organizer boolean;
 begin
-  if auth.uid() is null or not exists (
+  if caller_id is null or not exists (
     select 1 from public.match_participants
     where match_id = requested_match_id
-      and user_id = auth.uid()
+      and user_id = caller_id
   ) then
     raise exception 'Katılımcı iletişim bilgileri yalnızca maça katılanlara açıktır.';
   end if;
 
+  select exists (
+    select 1 from public.matches
+    where matches.id = requested_match_id
+      and matches.organizer_id = caller_id
+  ) into caller_is_organizer;
+
   return query
-  select profiles.id, profiles.display_name, profile_contacts.phone_number
+  select
+    profiles.id,
+    profiles.display_name,
+    case
+      when profile_contacts.visibility = 'match' then profile_contacts.phone_number
+      when profile_contacts.visibility = 'organizer' and caller_is_organizer
+        then profile_contacts.phone_number
+      else null
+    end
   from public.match_participants
   join public.profiles on profiles.id = match_participants.user_id
   left join public.profile_contacts on profile_contacts.user_id = profiles.id
@@ -915,3 +1021,638 @@ $$;
 
 revoke all on function public.submit_field_review(uuid, smallint, text) from public, anon;
 grant execute on function public.submit_field_review(uuid, smallint, text) to authenticated;
+
+-- ===========================================================================
+-- Davetler ve dizilis
+-- ===========================================================================
+
+-- Telefonla davet (organizator rehberden secer) ve taktik tahtasi.
+create table public.match_invites (
+  match_id uuid not null references public.matches (id) on delete cascade,
+  phone_number text not null
+    check (phone_number ~ '^[+][1-9][0-9]{9,14}$'),
+  invited_by uuid not null references public.profiles (id) on delete cascade,
+  invited_user_id uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  primary key (match_id, phone_number)
+);
+
+create table public.match_lineup (
+  match_id uuid not null references public.matches (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  side text not null check (side in ('home', 'away')),
+  x numeric not null check (x >= 0 and x <= 1),
+  y numeric not null check (y >= 0 and y <= 1),
+  primary key (match_id, user_id)
+);
+
+alter table public.match_invites enable row level security;
+alter table public.match_lineup enable row level security;
+
+drop policy if exists "Organizers can read their invites" on public.match_invites;
+create policy "Organizers can read their invites"
+on public.match_invites for select to authenticated
+using (
+  exists (
+    select 1 from public.matches
+    where matches.id = match_invites.match_id
+      and matches.organizer_id = (select auth.uid())
+  )
+);
+
+drop policy if exists "Match members can read lineup" on public.match_lineup;
+create policy "Match members can read lineup"
+on public.match_lineup for select to authenticated
+using (public.is_match_member(match_id));
+
+drop policy if exists "Organizers can insert lineup" on public.match_lineup;
+create policy "Organizers can insert lineup"
+on public.match_lineup for insert to authenticated
+with check (
+  exists (
+    select 1 from public.matches
+    where matches.id = match_lineup.match_id
+      and matches.organizer_id = (select auth.uid())
+  )
+  and exists (
+    select 1 from public.match_participants
+    where match_participants.match_id = match_lineup.match_id
+      and match_participants.user_id = match_lineup.user_id
+  )
+);
+
+drop policy if exists "Organizers can update lineup" on public.match_lineup;
+create policy "Organizers can update lineup"
+on public.match_lineup for update to authenticated
+using (
+  exists (
+    select 1 from public.matches
+    where matches.id = match_lineup.match_id
+      and matches.organizer_id = (select auth.uid())
+  )
+)
+with check (
+  exists (
+    select 1 from public.matches
+    where matches.id = match_lineup.match_id
+      and matches.organizer_id = (select auth.uid())
+  )
+);
+
+drop policy if exists "Organizers can delete lineup" on public.match_lineup;
+create policy "Organizers can delete lineup"
+on public.match_lineup for delete to authenticated
+using (
+  exists (
+    select 1 from public.matches
+    where matches.id = match_lineup.match_id
+      and matches.organizer_id = (select auth.uid())
+  )
+);
+
+revoke all on table public.match_invites from public, anon, authenticated;
+grant select on table public.match_invites to authenticated;
+
+revoke all on table public.match_lineup from public, anon, authenticated;
+grant select, insert, update, delete on table public.match_lineup to authenticated;
+
+
+-- Arama ekranindan kadro daveti. Oyuncu kabul edene kadar katilimci sayilmaz.
+create table public.match_player_invites (
+  match_id uuid not null references public.matches (id) on delete cascade,
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  invited_by uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (match_id, user_id)
+);
+
+create index match_player_invites_user_idx
+  on public.match_player_invites (user_id);
+
+alter table public.match_player_invites enable row level security;
+
+drop policy if exists "Invitees and organizers can read player invites"
+  on public.match_player_invites;
+create policy "Invitees and organizers can read player invites"
+on public.match_player_invites for select to authenticated
+using (
+  user_id = (select auth.uid())
+  or invited_by = (select auth.uid())
+);
+
+-- Yazma yalnızca aşağıdaki RPC'lerle yapılır.
+revoke all on table public.match_player_invites from public, anon, authenticated;
+grant select on table public.match_player_invites to authenticated;
+
+
+-- Davet kontrolu security definer olmali. matches politikasi match_invites'a,
+-- match_invites politikasi matches'a bakarsa Postgres listeyi "infinite recursion" ile reddeder.
+create function public.is_invited_to_match(target_match uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (select auth.uid()) is not null
+    and (
+      exists (
+        select 1
+        from public.match_invites
+        where match_invites.match_id = target_match
+          and match_invites.invited_user_id = (select auth.uid())
+      )
+      or exists (
+        select 1
+        from public.match_player_invites
+        where match_player_invites.match_id = target_match
+          and match_player_invites.user_id = (select auth.uid())
+      )
+    );
+$$;
+
+revoke all on function public.is_invited_to_match(uuid) from public, anon;
+grant execute on function public.is_invited_to_match(uuid) to authenticated;
+
+-- Oturum acmis kullanici: herkese acik maclari, kendi maclarini, katildiklarini
+-- ve davet edildiklerini gorur.
+create policy "Authenticated users can read matches"
+on public.matches for select to authenticated
+using (
+  audience = 'public'
+  or organizer_id = (select auth.uid())
+  or exists (
+    select 1 from public.match_participants
+    where match_participants.match_id = matches.id
+      and match_participants.user_id = (select auth.uid())
+  )
+  or public.is_invited_to_match(id)
+);
+
+-- Organizator davet listesini gorur ama numaranin hangi hesaba ait oldugunu gormez.
+revoke select on table public.match_invites from authenticated;
+grant select (match_id, phone_number, invited_by, created_at)
+  on table public.match_invites to authenticated;
+
+-- Konuma en yakin acik sahalar.
+create function public.nearest_fields(
+  p_latitude double precision,
+  p_longitude double precision,
+  p_limit integer default 8
+)
+returns table (
+  id uuid,
+  name text,
+  location text,
+  hourly_fee text,
+  is_open boolean,
+  latitude double precision,
+  longitude double precision,
+  distance_m double precision
+)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select
+    fields.id,
+    fields.name,
+    fields.location,
+    fields.hourly_fee,
+    fields.is_open,
+    fields.latitude,
+    fields.longitude,
+    6371000 * acos(least(1, greatest(-1,
+      cos(radians(p_latitude)) * cos(radians(fields.latitude))
+      * cos(radians(fields.longitude) - radians(p_longitude))
+      + sin(radians(p_latitude)) * sin(radians(fields.latitude))
+    ))) as distance_m
+  from public.fields
+  where fields.latitude is not null
+    and fields.longitude is not null
+    and fields.is_open
+  order by distance_m
+  limit least(greatest(coalesce(p_limit, 8), 1), 20);
+$$;
+
+revoke all on function public.nearest_fields(double precision, double precision, integer) from public, anon;
+grant execute on function public.nearest_fields(double precision, double precision, integer) to authenticated;
+
+-- Organizator rehberden numarayla davet eder.
+create function public.invite_player_by_phone(
+  p_match_id uuid,
+  p_phone_number text
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  caller_id uuid := auth.uid();
+  matched_user uuid;
+begin
+  if caller_id is null then
+    raise exception 'Oturum bulunamadı.';
+  end if;
+
+  if not exists (
+    select 1 from public.matches
+    where id = p_match_id
+      and organizer_id = caller_id
+  ) then
+    raise exception 'Yalnızca etkinliğin organizatörü davet edebilir.';
+  end if;
+
+  if p_phone_number is null or p_phone_number !~ '^[+][1-9][0-9]{9,14}$' then
+    raise exception 'Telefon numarası +90 ile başlayan geçerli bir numara olmalıdır.';
+  end if;
+
+  select user_id into matched_user
+  from public.profile_contacts
+  where phone_number = p_phone_number;
+
+  insert into public.match_invites (
+    match_id, phone_number, invited_by, invited_user_id
+  ) values (
+    p_match_id, p_phone_number, caller_id, matched_user
+  )
+  on conflict (match_id, phone_number) do update
+    set invited_user_id = excluded.invited_user_id;
+end;
+$$;
+
+revoke all on function public.invite_player_by_phone(uuid, text) from public, anon;
+grant execute on function public.invite_player_by_phone(uuid, text) to authenticated;
+
+-- Arama ekranindan kadro daveti.
+create function public.invite_match_player(
+  p_match_id uuid,
+  p_player_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  caller_id uuid := auth.uid();
+  match_data public.matches%rowtype;
+begin
+  if caller_id is null then
+    raise exception 'Oturum bulunamadı.';
+  end if;
+
+  if p_player_id = caller_id then
+    raise exception 'Kendinizi davet edemezsiniz.';
+  end if;
+
+  select * into match_data
+  from public.matches
+  where id = p_match_id;
+
+  if not found or match_data.organizer_id is distinct from caller_id then
+    raise exception 'Yalnızca organizatör oyuncu davet edebilir.';
+  end if;
+
+  if match_data.status <> 'open' or match_data.starts_at <= now() then
+    raise exception 'Bu maç davete açık değil.';
+  end if;
+
+  if not exists (
+    select 1 from public.profiles
+    where id = p_player_id
+      and is_discoverable
+  ) then
+    raise exception 'Bu oyuncu aramada görünmüyor.';
+  end if;
+
+  if exists (
+    select 1 from public.match_participants
+    where match_id = p_match_id
+      and user_id = p_player_id
+  ) then
+    raise exception 'Bu oyuncu zaten kadroda.';
+  end if;
+
+  insert into public.match_player_invites (match_id, user_id, invited_by)
+  values (p_match_id, p_player_id, caller_id)
+  on conflict (match_id, user_id) do nothing;
+end;
+$$;
+
+revoke all on function public.invite_match_player(uuid, uuid) from public, anon;
+grant execute on function public.invite_match_player(uuid, uuid) to authenticated;
+
+-- Oturum sahibinin bekleyen davetleri: kadro daveti + telefonla davet.
+create function public.list_my_match_invites()
+returns table (
+  match_id uuid,
+  match_title text,
+  starts_at timestamptz,
+  location text,
+  organizer_name text
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    m.id,
+    m.title,
+    m.starts_at,
+    m.location,
+    coalesce(organizer.display_name, 'Organizatör')
+  from public.matches as m
+  left join public.profiles as organizer on organizer.id = m.organizer_id
+  where (select auth.uid()) is not null
+    and m.status = 'open'
+    and m.starts_at > now()
+    and (
+      exists (
+        select 1 from public.match_player_invites as pi
+        where pi.match_id = m.id
+          and pi.user_id = (select auth.uid())
+      )
+      or exists (
+        select 1 from public.match_invites as mi
+        where mi.match_id = m.id
+          and mi.invited_user_id = (select auth.uid())
+      )
+    )
+    and not exists (
+      select 1 from public.match_participants as mp
+      where mp.match_id = m.id
+        and mp.user_id = (select auth.uid())
+    )
+  order by m.starts_at;
+$$;
+
+revoke all on function public.list_my_match_invites() from public, anon;
+grant execute on function public.list_my_match_invites() to authenticated;
+
+create function public.accept_match_invite(p_match_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  caller_id uuid := auth.uid();
+begin
+  if caller_id is null then
+    raise exception 'Oturum bulunamadı.';
+  end if;
+
+  if not exists (
+    select 1 from public.match_player_invites
+    where match_id = p_match_id and user_id = caller_id
+  ) and not exists (
+    select 1 from public.match_invites
+    where match_id = p_match_id and invited_user_id = caller_id
+  ) then
+    raise exception 'Bu maç için bekleyen davetiniz yok.';
+  end if;
+
+  -- Kapasite, tarih, telefon ve çevre kontrolleri katılım tetikleyicisinde.
+  insert into public.match_participants (match_id, user_id)
+  values (p_match_id, caller_id)
+  on conflict (match_id, user_id) do nothing;
+
+  delete from public.match_player_invites
+  where match_id = p_match_id and user_id = caller_id;
+end;
+$$;
+
+revoke all on function public.accept_match_invite(uuid) from public, anon;
+grant execute on function public.accept_match_invite(uuid) to authenticated;
+
+create function public.decline_match_invite(p_match_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  caller_id uuid := auth.uid();
+begin
+  if caller_id is null then
+    raise exception 'Oturum bulunamadı.';
+  end if;
+
+  delete from public.match_player_invites
+  where match_id = p_match_id and user_id = caller_id;
+
+  delete from public.match_invites
+  where match_id = p_match_id and invited_user_id = caller_id;
+end;
+$$;
+
+revoke all on function public.decline_match_invite(uuid) from public, anon;
+grant execute on function public.decline_match_invite(uuid) to authenticated;
+
+-- Organizator bir oyuncuyu kadrodan ve dizilisten cikarir.
+create function public.remove_match_player(
+  p_match_id uuid,
+  p_player_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  caller_id uuid := auth.uid();
+  removed_count integer;
+begin
+  if caller_id is null then
+    raise exception 'Oturum bulunamadı.';
+  end if;
+
+  if not exists (
+    select 1 from public.matches
+    where id = p_match_id
+      and organizer_id = caller_id
+  ) then
+    raise exception 'Yalnızca organizatör oyuncu çıkarabilir.';
+  end if;
+
+  if p_player_id = caller_id then
+    raise exception 'Organizatör kendi kadrosundan çıkarılamaz.';
+  end if;
+
+  delete from public.match_lineup
+  where match_id = p_match_id
+    and user_id = p_player_id;
+
+  delete from public.match_participants
+  where match_id = p_match_id
+    and user_id = p_player_id;
+
+  get diagnostics removed_count = row_count;
+  if removed_count = 0 then
+    raise exception 'Oyuncu bu maçta değil.';
+  end if;
+end;
+$$;
+
+revoke all on function public.remove_match_player(uuid, uuid) from public, anon;
+grant execute on function public.remove_match_player(uuid, uuid) to authenticated;
+
+-- Numara uygulamaya sonradan eklenirse bekleyen davetler o kullaniciya baglanir.
+create function public.link_phone_invites()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.match_invites
+  set invited_user_id = new.user_id
+  where phone_number = new.phone_number
+    and invited_user_id is null;
+  return new;
+end;
+$$;
+
+revoke all on function public.link_phone_invites() from public, anon, authenticated;
+
+create trigger profile_contacts_link_invites
+after insert or update of phone_number on public.profile_contacts
+for each row execute function public.link_phone_invites();
+
+-- Iptal edilen veya tamamlanan mac yeniden acilamaz.
+create function public.guard_match_update()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.status is distinct from old.status and old.status <> 'open' then
+    raise exception 'İptal edilmiş veya tamamlanmış maç yeniden açılamaz.';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.guard_match_update() from public, anon, authenticated;
+
+create trigger matches_guard_update
+before update on public.matches
+for each row execute function public.guard_match_update();
+
+-- Kadrodan cikan oyuncunun dizilis satiri da silinir.
+create function public.cleanup_participant_lineup()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  delete from public.match_lineup
+  where match_id = old.match_id
+    and user_id = old.user_id;
+  return old;
+end;
+$$;
+
+revoke all on function public.cleanup_participant_lineup() from public, anon, authenticated;
+
+create trigger match_participants_cleanup_lineup
+after delete on public.match_participants
+for each row execute function public.cleanup_participant_lineup();
+
+-- Cihaz jetonu cihaza aittir; son giris yapan kullaniciya tasinir.
+-- Duz upsert, jeton baska hesaptaysa RLS'e takilir.
+create function public.register_device_token(p_token text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  caller_id uuid := auth.uid();
+begin
+  if caller_id is null then
+    raise exception 'Oturum bulunamadı.';
+  end if;
+
+  if p_token is null or char_length(p_token) not between 20 and 4096 then
+    raise exception 'Cihaz jetonu geçersiz.';
+  end if;
+
+  insert into public.device_tokens (token, user_id, updated_at)
+  values (p_token, caller_id, now())
+  on conflict (token) do update
+    set user_id = excluded.user_id,
+        updated_at = now();
+end;
+$$;
+
+revoke all on function public.register_device_token(text) from public, anon;
+grant execute on function public.register_device_token(text) to authenticated;
+
+-- ===========================================================================
+-- Son guvenlik supurmesi (20261012 migration'lari ile ayni)
+-- ===========================================================================
+
+-- Istemci saha satiri yazamaz.
+revoke all on table public.fields from public, anon;
+grant select on table public.fields to authenticated;
+
+do $$
+declare
+  fn regprocedure;
+begin
+  for fn in
+    select p.oid::regprocedure
+    from pg_proc as p
+    join pg_namespace as n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.prokind = 'f'
+      and not exists (
+        select 1
+        from pg_depend as d
+        where d.objid = p.oid
+          and d.deptype = 'e'
+      )
+      and not exists (
+        select 1
+        from unnest(coalesce(p.proconfig, array[]::text[])) as cfg
+        where cfg like 'search_path=%'
+      )
+  loop
+    execute format('alter function %s set search_path = public', fn);
+    raise notice 'search_path kilitlendi: %', fn;
+  end loop;
+end;
+$$;
+
+-- Giris yapmamis rol SECURITY DEFINER fonksiyonlari REST ile cagiramaz.
+do $$
+declare
+  fn regprocedure;
+begin
+  for fn in
+    select p.oid::regprocedure
+    from pg_proc as p
+    join pg_namespace as n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.prosecdef
+      and p.prokind = 'f'
+  loop
+    execute format('grant execute on function %s to authenticated', fn);
+    execute format('revoke all on function %s from public, anon', fn);
+    raise notice 'anon kapatildi: %', fn;
+  end loop;
+end;
+$$;
+
+-- Tetikleyici fonksiyonlari disaridan cagrilmaz; yukaridaki dongu bunlara da
+-- yetki verdigi icin geri alinir.
+revoke all on function public.guard_match_participant_insert() from public, anon, authenticated;
+revoke all on function public.ensure_profile_exists_for_user() from public, anon, authenticated;
+revoke all on function public.link_phone_invites() from public, anon, authenticated;
+revoke all on function public.cleanup_participant_lineup() from public, anon, authenticated;
