@@ -22,6 +22,45 @@ void main() {
     expect(fallback.contains('JWT'), isFalse);
   });
 
+  test('sunucu kuralının Türkçe mesajı kullanıcıya ulaşır', () {
+    expect(
+      mapPostgrestError(
+        const PostgrestException(
+          message: 'Bu maçta boş yer kalmadı.',
+          code: 'P0001',
+        ),
+        'Maça katılınamadı.',
+      ),
+      'Bu maçta boş yer kalmadı.',
+    );
+    expect(
+      mapPostgrestError(
+        const PostgrestException(
+          message: 'new row violates check constraint',
+          code: '23514',
+        ),
+        'Maça katılınamadı.',
+      ),
+      'Maça katılınamadı.',
+    );
+  });
+
+  test('form doğrulama mesajı genel metne dönüşmez', () async {
+    await expectLater(
+      guardRepositoryCall<void>(
+        () async => throw ArgumentError('Başlık en az 3 karakter olmalıdır.'),
+        'Maç oluşturulamadı.',
+      ),
+      throwsA(
+        isA<AppRepositoryException>().having(
+          (e) => e.message,
+          'message',
+          'Başlık en az 3 karakter olmalıdır.',
+        ),
+      ),
+    );
+  });
+
   test('bilinmeyen teknik hata kısa Türkçe metne iner', () {
     expect(
       userVisibleError(Exception('column profiles.secret does not exist')),
