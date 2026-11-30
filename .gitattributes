@@ -1,0 +1,17 @@
+# Satır sonlarını depoda LF olarak tut. Windows'ta çalışma kopyası CRLF
+# olabilir; git bunu değişiklik saymaz. Böylece diff'ler gerçek değişikliği gösterir.
+* text=auto
+
+*.sh text eol=lf
+gradlew text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.jar binary
+*.keystore binary
+*.jks binary

@@ -139,7 +139,7 @@ OpenStreetMap karosu üzerinde nokta seçer. İstemci kimliği `com.halisahakamp
 **`lib/screens/match_detail_screen.dart`**  
 Maçın zamanı, kadro biçimi, etkinlik tipi, kontenjanı, haritası ve katılımcıları. “Katıl” ve “Ayrıl” repository’ye gider. Organizatörün ayrılma düğmesi kapalıdır. Sohbet düğmesi yalnız katılımcıya veya organizatöre görünür. Telefon listesi `get_match_contacts` ile gelir; üye olmayan bu listeyi alamaz. Görünürlük gizli, yalnız organizatör veya maçtakiler olabilir.
 
-Organizatör açık ilanda boş mevki için Keşfet oyuncu listesinden adam ekler (`add_match_player`) ve kendisi dışındakini kadrodan çıkarır (`remove_match_player`). Rehberden seçilen numara `invite_player_by_phone` ile davet olur. Rehberin tamamı yüklenmez; `flutter_native_contact_picker` tek numara seçtirir.
+Organizatör açık ilanda boş mevki için Keşfet oyuncu listesinden oyuncu davet eder (`invite_match_player`). Oyuncu ana sayfadaki **Maç davetlerin** bölümünden kabul eder (`accept_match_invite`) ya da reddeder (`decline_match_invite`); kabul edene kadar katılımcı sayılmaz ve telefonu kimseye açılmaz. Organizatör kendisi dışındakini kadrodan çıkarır (`remove_match_player`). Rehberden seçilen numara `invite_player_by_phone` ile davet olur. Rehberin tamamı yüklenmez; `flutter_native_contact_picker` tek numara seçtirir.
 
 Diziliş `LineupBoard` üzerindedir. Biçime göre iki takımlık pozisyon şablonu vardır. Organizatör oyuncuyu belirtecin üstüne bırakır. Dolu yere bırakmak iki oyuncuyu değiştirir. Yerde olmayan oyuncu yerel olarak `x = -1`, `y = -1` durur ve veritabanına yazılmaz; belirteçten alınca satır silinir. `match_lineup` kontrolü koordinatı 0 ile 1 arasında ister. Sahanın altında herkes “Kaleci: Ali” veya “Boş” listesini okur.
 
@@ -246,7 +246,7 @@ O an açık olan sohbetin maç kimliği. Statik bir alandır. Amaç, o sohbetin 
 `flutter_local_notifications`. Kanal adı “Maç sohbeti”. Yalnız Android ve iOS. Uygulama süreci ayaktayken (ana ekrana alınmış, süreç öldürülmemiş) bildirim basar. Dokununca payload’daki maç kimliğiyle sohbet açılır.
 
 **`chat_push.dart`**  
-Uygulama süreçten silindiğinde de uyarı gitsin diye Firebase Messaging hazırlığı. `google-services.json` yoksa `initializeApp` düşer, hata günlüğe yazılır, uygulama normal açılır. Jeton `device_tokens` tablosuna yazılır. Uç fonksiyon `supabase/functions/send-chat-push/index.ts` bu jetonlara FCM gönderir. Bu dosya ve bir veritabanı webhook’u kurulmadan kapalı uygulama çalmaz. Açılınca kaçırılan mesajlar zil panelindedir; çünkü satırlar tetikleyiciyle `chat_notifications` içine yazılmıştır.
+Uygulama süreçten silindiğinde de uyarı gitsin diye Firebase Messaging hazırlığı. `google-services.json` yoksa `initializeApp` düşer, hata günlüğe yazılır, uygulama normal açılır. Jeton `register_device_token` RPC'siyle `device_tokens` tablosuna yazılır; aynı cihazda hesap değişirse jeton yeni kullanıcıya geçer. Çıkışta `ChatPush.forgetDevice()` satırı ve FCM jetonunu siler. Uç fonksiyon `supabase/functions/send-chat-push/index.ts` bu jetonlara FCM gönderir. Uç yalnızca `x-webhook-secret` header'ı `CHAT_PUSH_WEBHOOK_SECRET` ile eşleşirse çalışır, gövdeden yalnızca bildirim kimliğini alır ve içeriği veritabanından okur. FCM'nin `UNREGISTERED` dediği jetonlar silinir. FCM etkinken arka planda ayrıca yerel bildirim gösterilmez. Bu dosya ve bir veritabanı webhook’u kurulmadan kapalı uygulama çalmaz. Açılınca kaçırılan mesajlar zil panelindedir; çünkü satırlar tetikleyiciyle `chat_notifications` içine yazılmıştır.
 
 ### Yardımcılar
 
@@ -349,7 +349,7 @@ Ekranlar `error.toString()` basmaz. Repository fırlatır, ekran `userVisibleErr
 
 Ana sayfa listesi, `matches` üzerindeki `SELECT` politikasına bağlıdır. Politika `match_invites` okur, davet politikası da `matches` okursa Postgres sonsuz özyinelemeye girer ve liste boş kalır. `is_invited_to_match` security definer’dır ve bu döngüyü keser. Görünen ilanlar: `audience = public`, ya da çağıran organizatör, katılımcı veya davetlidir.
 
-Katılım `match_participants` insert’idir. `guard_match_participant_insert` şunları satır kilitliyken kontrol eder: çağıran kendi kimliğiyle mi katılıyor, maç açık ve gelecekte mi, telefonu var mı, kontenjan dolu mu. Eşzamanlı iki katılım kontenjanı bir kişide aşmasın diye maç satırı `FOR UPDATE` kilitlenir. Organizatör başka bir oyuncuyu eklerken kimlik kontrolü organizatör için gevşer; kişisel çevre ilanında organizatör davet şartını atlar. Bu ekleme yolu `add_match_player` fonksiyonudur. Çıkarma `remove_match_player` ile olur. İkisi de security definer’dır.
+Katılım `match_participants` insert’idir. `guard_match_participant_insert` şunları satır kilitliyken kontrol eder: çağıran kendi kimliğiyle mi katılıyor, maç açık ve gelecekte mi, telefonu var mı, kontenjan dolu mu. Eşzamanlı iki katılım kontenjanı bir kişide aşmasın diye maç satırı `FOR UPDATE` kilitlenir. Herkes yalnızca kendini ekler; organizatörün başkasını eklediği yol kapatıldı. Kişisel çevre ilanında telefon daveti (`match_invites`) ya da kadro daveti (`match_player_invites`) gerekir. Çıkarma `remove_match_player` ile olur. Kadrodan çıkan oyuncunun diziliş satırı tetikleyiciyle silinir.
 
 Ayrılma kendi satırını siler. Organizatörün kendisi için ayrılma düğmesi kapalıdır. Organizatör ilanını silebilir.
 
@@ -378,13 +378,14 @@ RLS açıkken politika yoksa erişim yoktur. Politikalar **satır** seçer: “b
 | `fields` | Oturum açmış herkes | İstemci yazamaz. Ortalama puanı `submit_field_review` yazar. |
 | `field_reviews` | Oturum açmış herkes | Doğrudan yazılmaz. `submit_field_review`. Kişi başına bir satır. |
 | `matches` | Genel ilan, organizatör, katılımcı veya davetli | Insert yok. Update ve delete yalnız organizatör. Oluşturma `create_match`. |
-| `match_participants` | Oturum açmış herkes | Kişi kendini ekler. Organizatör `add_match_player` ile başkasını ekler. Silme: kendisi, organizatör veya `remove_match_player`. |
+| `match_participants` | Oturum açmış herkes | Kişi kendini ekler (davet kabulü de `accept_match_invite` ile kendini ekler). Silme: kendisi (organizatör kendi maçından ayrılamaz) veya organizatör `remove_match_player` ile. |
+| `match_player_invites` | Davetli ve daveti gönderen | Yalnızca `invite_match_player`, `accept_match_invite`, `decline_match_invite`. |
 | `match_invites` | İlgili organizatör, davetli veya üye | Organizatör `invite_player_by_phone` ile yazar. |
 | `match_lineup` | Maç üyesi | Organizatör upsert ve delete. `x` ve `y` 0 ile 1 arasındadır. `side` `home` veya `away`. |
 | `player_ratings` | Doğrudan kimse | Doğrudan kimse. `submit_player_rating`. |
 | `match_messages` | Maç üyesi | Üye, `sender_id = auth.uid()`. Update ve delete yok. |
 | `chat_notifications` | Satırın sahibi | Sahibi yalnız `read_at`. Insert tetikleyiciye ait. |
-| `device_tokens` | Jetonun sahibi | Sahibi kendi jetonunu yazar. |
+| `device_tokens` | Jetonun sahibi | `register_device_token` jetonu oturumdaki kullanıcıya bağlar. Sahibi kendi jetonunu siler. |
 
 `security definer` fonksiyonlar tablo sahibinin haklarıyla çalışır. Bu yüzden `submit_player_rating` puan sütununu güncelleyebilir, `notify_match_message` başkasının bildirim satırını ekleyebilir, `get_match_contacts` başkasının telefonunu üyelik kontrolünden sonra döndürebilir. Bu fonksiyonların `search_path` değeri boştur; içeride şema adları `public.` ve `auth.` ile yazılır.
 
@@ -445,7 +446,9 @@ Yaşayan bir projede `schema.sql` baştan çalıştırılmaz. `supabase/migratio
 | `20261007_events_fields_invites_lineup.sql` | Biçim, kitle, saha ücreti ve koordinat, davet, diziliş, 10 argümanlı `create_match`. Eski 8 argümanlı fonksiyon durur. |
 | `20261007_fix_match_list_policy.sql` | Ana sayfa listesindeki RLS özyinelemesini keser |
 | `20261007_field_reviews.sql` | Saha puanı ve yorumu |
-| `20261010_discoverable_roster.sql` | `is_discoverable`, süzülmüş `list_players`, `add_match_player`, `remove_match_player` |
+| `20261010_discoverable_roster.sql` | `is_discoverable`, süzülmüş `list_players`, `add_match_player` (5 Kasım'da kaldırıldı), `remove_match_player` |
+| `20261012_*.sql` | RLS ve fonksiyon güvenlik süpürmesi |
+| `20261105_consent_invites_and_hardening.sql` | Rıza tabanlı kadro daveti, telefon davetinde kimlik gizliliği, maç güncelleme sınırları, sunucu tarih kontrolü, `register_device_token`, diziliş temizliği, profil tetikleyicisi düzeltmesi. Eski 8 argümanlı `create_match` kaldırılır. |
 
 Yaşayan veritabanında `schema.sql` ve bütün etkinlik dosyası yeniden çalıştırılmaz. Ana sayfa boşsa, saha yorumu yazılamıyorsa veya “Beni bulabilsinler” hata veriyorsa ilgili kısa dosya SQL Editor’da bir kez çalıştırılır. `20261007_events_fields_invites_lineup.sql` daha önce başarıyla bittiyse tekrar yapıştırılmaz.
 
@@ -458,7 +461,7 @@ Kodu ilk kez açan biri için kısa yol:
 3. `lib/screens/main_navigation.dart` — beş sekme, hareket ve zil. Sahalar `field_search_screen.dart`, oyuncular `player_explore_screen.dart`.
 4. `lib/data/list_page.dart`, `repository_exception.dart` — her listenin ve her hatanın ortak dili.
 5. `lib/data/match_repository.dart` ve `profile_repository.dart` — yazma işlemlerinin çoğu.
-6. `supabase/schema.sql` içinde `create_match`, `guard_match_participant_insert`, `protect_profile_trust_columns`, `list_players`, `is_match_member`, `notify_match_message`. Yaşayan projedeki biçim, davet, yorum ve kadro kuralları `supabase/migrations/` içindeki 7 ve 10 Ekim dosyalarındadır.
+6. `supabase/schema.sql` içinde `create_match`, `guard_match_participant_insert`, `protect_profile_trust_columns`, `list_players`, `is_match_member`, `notify_match_message`. `schema.sql` 5 Kasım migration'ı dahil son durumu içerir.
 
 Bu altı durak, ekranların geri kalanını tahmin edilebilir kılar. Yeni bir ekran eklenecekse ağ çağrısı yine bir repository metoduna, kullanıcıya görünen hata yine `userVisibleError` içine, kalıcı kural yine SQL politikasına veya fonksiyona yazılır.
 
@@ -473,7 +476,7 @@ Bu bölüm, rehberin geri kalanına sonradan giren ve ekranda görünen kurallar
 | Telefon | Gizli / yalnız organizatör / maçtakiler | `profile_contacts.visibility`, `get_match_contacts` |
 | Rehber | Tek kişi seçilir, defter yüklenmez | `invite_player_by_phone` |
 | Oyuncular | Takımlar sekmesi. Anahtar kapalıysa listede yok. | `profiles.is_discoverable`, `list_players` |
-| Kadro yetkisi | Organizatör ekler ve çıkarır | `add_match_player`, `remove_match_player` |
+| Kadro yetkisi | Organizatör davet eder, oyuncu kabul eder; organizatör çıkarır | `invite_match_player`, `accept_match_invite`, `remove_match_player` |
 | Diziliş | Şablon belirteç ve yazılı liste | `match_lineup`. Yerleşmemiş oyuncu satır olarak durmaz. |
 | Saha yorumu | 1–5 ve 3–400 karakter | `field_reviews`, `submit_field_review` ortalama yazar |
 | Tema | Sistem. Açık: kırık beyaz ve saha yeşili. Koyu: kömür ve neon yeşil. | Yok |
@@ -481,3 +484,23 @@ Bu bölüm, rehberin geri kalanına sonradan giren ve ekranda görünen kurallar
 | Hareket | Sekme, kart, boş liste ve düğme ayrı hareket | Yok |
 
 Diziliş şablonları, biçimin bir yarısı için ev sahibi rollerini sabitler ve rakibi `y = 1 - y` ile üretir. 5/5 kaleci ve dörder saha oyuncusu, 6/6 ve 7/7 orta sahayı, 8/8 üçlü savunmayı, 11/11 4-4-2 düzenini kullanır. İki forvet çizgisi yapışma eşiğinin dışında durur; aksi halde karşı takımın oyuncusu yanlış belirtece kilitlenir.
+
+## Görsel dil: "Gece maçı"
+
+Tema `lib/theme/app_theme.dart` içindedir. Yeni ekran yazarken renkleri elle seçmek yerine `context.palette` rolleri kullanılır.
+
+| Rol | Koyu | Açık | Nerede |
+| --- | --- | --- | --- |
+| `scaffold` | `#0B1A16` gece çimi | `#EFF3EE` | Sayfa zemini |
+| `surface` / `raised` | `#11241E` / `#173029` | beyaz / `#F6F9F5` | Kart, yükseltilmiş yüzey |
+| `line` | `#243D34` | `#DCE5DE` | Kart kenarı, ayraç. Gölge kullanılmaz. |
+| `mint` | `#F2C94C` projektör sarısı | `#165C43` saha yeşili | Ana düğme, seçili sekme, saat |
+| `turf` / `clay` | çim yeşili | koyu yeşil | Olumlu durum, ücret |
+| `gold` | projektör sarısı | koyu altın | Yıldız, "aranıyor" etiketi, dolu kadro |
+| `mintDeep` + `onDeep` | koyu çim + beyaz | koyu çim + beyaz | Avatar, kendi mesaj balonun, saha çizimleri |
+
+- Yazı: başlık ve rakamlarda **Barlow Condensed** (`AppTheme.displayFont`), metinde **Barlow** (`AppTheme.bodyFont`). Dosyalar `assets/fonts`, lisans OFL.
+- Köşe: kart `AppTheme.radius` (16), büyük panel `panelRadius` (22), kontrol `controlRadius` (12).
+- Skorbord parçaları `lib/widgets/scoreboard.dart`: `KickoffClock` (büyük saat), `RosterMeter` (her oyuncu yeri bir çentik), `PitchLinesPainter` (silik saha çizgileri). Ana sayfadaki sıradaki maç paneli temadan bağımsız her zaman gece renklerindedir; uygulamanın tek gösterişli öğesi odur.
+- Hareket `AppMotion`: 160 / 240 / 320 ms, `easeOutCubic` giriş. Zıplama (`easeOutBack`), 3D dönme ve sürekli süzülme kullanılmaz. Sekmeler arasında "fade through" geçişi (`MotionPages`), listelerde bir kez sırayla belirme (`RiseIn`). Telefonda "animasyonları azalt" açıksa (`context.reduceMotion`) hepsi anında yerine oturur.
+

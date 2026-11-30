@@ -33,6 +33,16 @@ Yeni proje: `supabase/schema.sql` dosyasını SQL Editor’da çalıştırın.
 
 Mevcut proje: `supabase/migrations/` altındaki migration dosyalarını tarih sırasıyla uygulayın. `20261003_restrict_profile_match_and_phone.sql` profil puanı, maç sayısı ve görselin doğrudan güncellenmesini kapatır, maç eklemeyi `create_match` fonksiyonuna bırakır ve telefon kontrolünü E.164 biçimine çeker.
 
+`20261105_consent_invites_and_hardening.sql` uygulamanın yeni sürümüyle birlikte çalıştırılmalıdır:
+
+- Organizatör oyuncuyu doğrudan kadroya ekleyemez, davet gönderir. Oyuncu ana sayfadaki **Maç davetlerin** bölümünden kabul edene kadar katılımcı sayılmaz ve telefonu görünmez. Eski `add_match_player` fonksiyonu kaldırılır.
+- Telefonla davette eşleşen hesap organizatöre gösterilmez.
+- Organizatör maçta kapasite, biçim, tarih ve kitleyi değiştiremez; iptal edilen maç yeniden açılamaz.
+- `create_match` tarihi ve alanları sunucuda doğrular.
+- Cihaz jetonu `register_device_token` ile son giriş yapan kullanıcıya bağlanır; çıkışta silinir.
+
+`schema.sql` bu migration dahil son durumu içerir. Yeni migration eklerken onu da güncelleyin.
+
 Supabase Dashboard → Authentication → URL Configuration içine şu yönlendirme adreslerini ekleyin:
 
 ```
@@ -46,6 +56,22 @@ Telefon uygulaması birinci adresi kullanır. Chrome’da denemek için:
 ```powershell
 flutter run -d chrome --web-port=5000
 ```
+
+## Kapalı uygulamaya bildirim (FCM)
+
+`supabase/functions/send-chat-push` uç fonksiyonu yalnızca gizli bir header ile çağrılabilir:
+
+```powershell
+supabase secrets set CHAT_PUSH_WEBHOOK_SECRET=<uzun-rastgele-metin>
+supabase secrets set FIREBASE_SERVICE_ACCOUNT="$(Get-Content firebase-service-account.json -Raw)"
+supabase functions deploy send-chat-push
+```
+
+Dashboard → Database → Webhooks: `chat_notifications` tablosunda **INSERT** için webhook oluşturun, hedef olarak bu fonksiyonu seçin ve HTTP header olarak `x-webhook-secret: <aynı metin>` ekleyin. Header olmayan istekler 401 alır.
+
+## Yayın derlemesi (Android)
+
+`android/key.properties.example` dosyasını `android/key.properties` olarak kopyalayıp kendi upload anahtarınızla doldurun. Dosya yoksa release derlemesi debug anahtarıyla imzalanır ve Play Store bunu kabul etmez. `key.properties` ve `.jks` dosyaları Git'e eklenmez.
 
 ## Kontroller
 

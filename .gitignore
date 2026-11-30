@@ -55,3 +55,10 @@ app.*.map.json
 **/google-services.json
 **/GoogleService-Info.plist
 
+
+# Başlatıcı kaydı
+calistir.log
+
+# Tasarım yenilemesi öncesi yedek
+_yedek_tasarim_oncesi/
+test_cikti.txt
