@@ -18,123 +18,20 @@
   <title>Halı Saha Kampüsü</title>
   <link rel="manifest" href="manifest.json">
   <style id="splash-screen-style">
-    html, body {
+    html, body, #splash {
       height: 100%;
       margin: 0;
-    }
-
-    body {
       background: #DDE3E8;
     }
 
     #splash {
       position: fixed;
       inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      background: linear-gradient(180deg, #3A0F34 0%, #DDE3E8 30%, #DDE3E8 70%, #3A0F34 100%);
-      color: #3A0F34;
-      font-family: "Segoe UI", sans-serif;
-    }
-
-    #splash .title {
-      margin: 22px 28px 0;
-      font-size: 36px;
-      font-weight: 800;
-      letter-spacing: 0.2px;
-      text-align: center;
-    }
-
-    #splash .mark {
-      width: 220px;
-      height: 168px;
-    }
-
-    #splash .field { fill: #3A0F34; }
-    #splash .stripe { fill: #4E163F; }
-
-    #splash .neon {
-      fill: none;
-      stroke: #EAAA00;
-      stroke-width: 1.7;
-      stroke-linejoin: round;
-      animation: neon 1.5s ease-in-out infinite;
-    }
-
-    #splash .neon.d1 { animation-delay: 0.18s; }
-    #splash .neon.d2 { animation-delay: 0.36s; }
-    #splash .neon.d3 { animation-delay: 0.54s; }
-
-    #splash .shot {
-      transform-box: fill-box;
-      transform-origin: center;
-      animation: shot 2.2s cubic-bezier(.4, 0, .7, .3) infinite;
-    }
-
-    #splash .track {
-      width: 220px;
-      height: 8px;
-      margin-top: 22px;
-      border-radius: 8px;
-      background: #C5CED4;
-      overflow: hidden;
-    }
-
-    #splash .bar {
-      height: 100%;
-      width: 0;
-      border-radius: 8px;
-      background: linear-gradient(90deg, #3A0F34, #EAAA00, #3A0F34);
-      animation: splash-load 2.6s ease-out forwards;
-    }
-
-    #splash .status {
-      margin: 10px 0 0;
-      font-size: 13px;
-      font-weight: 600;
-      letter-spacing: 0.2px;
-    }
-
-    @keyframes neon {
-      50% { stroke-opacity: 0.25; }
-    }
-
-    @keyframes shot {
-      0% { transform: translate(0, 8px) scale(1); opacity: 0; }
-      8% { opacity: 1; }
-      62% { transform: translate(10px, -78px) scale(0.62); opacity: 1; }
-      78% { transform: translate(0, -90px) scale(0.5); opacity: 1; }
-      92% { transform: translate(0, -90px) scale(0.5); opacity: 0; }
-      100% { opacity: 0; }
-    }
-
-    @keyframes splash-load {
-      to { width: 86%; }
     }
 
     @media (prefers-color-scheme: dark) {
-      body {
+      html, body, #splash {
         background: #0A0A0A;
-      }
-
-      #splash {
-        background: radial-gradient(circle at 50% 28%, #007BA7 0%, #0A0A0A 58%, #0A0A0A 100%);
-        color: #F5F5F5;
-      }
-
-      #splash .field { fill: #06202A; }
-      #splash .stripe { fill: #0A3340; }
-      #splash .neon { stroke: #FF2D95; }
-      #splash .post { stroke: #F5F5F5; }
-
-      #splash .track {
-        background: #2C2C2C;
-      }
-
-      #splash .bar {
-        background: linear-gradient(90deg, #007BA7, #FF2D95, #007BA7);
       }
     }
   </style>
@@ -147,28 +44,7 @@
   </script>
 </head>
 <body>
-  <div id="splash" aria-hidden="true">
-    <svg class="mark" viewBox="0 0 220 160" aria-hidden="true">
-      <polygon class="field" points="66,36 154,36 198,148 22,148"/>
-      <polygon class="stripe" points="58,55 162,55 176,73 44,73"/>
-      <polygon class="stripe" points="46,91 174,91 184,109 36,109"/>
-      <polygon class="stripe" points="34,127 186,127 198,148 22,148"/>
-      <polygon class="neon" points="66,36 154,36 198,148 22,148"/>
-      <path class="neon d1" d="M44,92 H176"/>
-      <ellipse class="neon d2" cx="110" cy="92" rx="22" ry="9"/>
-      <path class="neon d3" d="M86,36 L92,58 H128 L134,36"/>
-      <path class="neon d1" d="M48,128 L54,148 H166 L172,128"/>
-      <path class="post" d="M90,14 V36 M130,14 V36 M90,14 H130" fill="none" stroke="#DDE3E8" stroke-width="2.4" stroke-linecap="round"/>
-      <path class="post" d="M98,16 V36 M106,16 V36 M114,16 V36 M122,16 V36 M90,22 H130 M90,29 H130" fill="none" stroke="#DDE3E8" stroke-width="0.8" opacity="0.75"/>
-      <g class="shot">
-        <circle cx="110" cy="124" r="7" fill="#F7F9FB"/>
-        <circle cx="107" cy="121" r="2.2" fill="#0A0A0A"/>
-      </g>
-    </svg>
-    <p class="title">Halı Saha Kampüsü</p>
-    <div class="track" aria-hidden="true"><div class="bar"></div></div>
-    <p class="status">Yükleniyor</p>
-  </div>
+  <div id="splash" aria-hidden="true"></div>
   <script src="flutter_bootstrap.js" async=""></script>
 </body>
 </html>
