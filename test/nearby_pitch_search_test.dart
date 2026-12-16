@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:halisaha_app/data/nearby_pitch_search.dart';
 
 void main() {
@@ -44,7 +46,24 @@ void main() {
     expect(uri.queryParameters['q'], 'halı saha');
     expect(uri.queryParameters['bounded'], '1');
     expect(uri.queryParameters['limit'], '20');
-    expect(uri.queryParameters['viewbox'], '28.90000,41.10000,29.10000,40.90000');
+    expect(
+      uri.queryParameters['viewbox'],
+      '28.90000,41.10000,29.10000,40.90000',
+    );
+  });
+
+  test('geniş arama kutusu Kırkağaç gibi kırsal bölgeleri kapsar', () {
+    final uri = NearbyPitchSearch.searchUri(
+      latitude: 39.106,
+      longitude: 27.668,
+      spanDegrees: 1.35,
+    );
+
+    expect(uri.queryParameters['bounded'], '1');
+    expect(
+      uri.queryParameters['viewbox'],
+      '26.31800,40.45600,29.01800,37.75600',
+    );
   });
 
   test('Overpass futbol sahasını alır, tenis kortunu eler', () {
@@ -120,5 +139,62 @@ void main() {
 
     expect(merged, hasLength(2));
     expect(merged.first.name, 'Yakın');
+  });
+
+  test('geniş yarıçapta ağır isim araması yapılmaz', () {
+    String query(int radius) => NearbyPitchSearch.overpassQuery(
+      latitude: 41,
+      longitude: 29,
+      radiusMeters: radius,
+    );
+    expect(query(8000), contains('"name"~'));
+    expect(query(60000), isNot(contains('"name"~')));
+    expect(query(60000), contains('[timeout:20]'));
+  });
+
+  test('bağlantı yoksa diğer sorguları denemeden hemen vazgeçer', () async {
+    var requests = 0;
+    final search = NearbyPitchSearch(
+      client: MockClient((request) async {
+        requests++;
+        throw http.ClientException('ağ yok');
+      }),
+    );
+
+    await expectLater(
+      search.search(latitude: 41, longitude: 29),
+      throwsA(
+        isA<NearbyPitchException>().having(
+          (e) => e.kind,
+          'kind',
+          NearbyPitchFailure.offline,
+        ),
+      ),
+    );
+    // Bir Overpass + bir Nominatim denemesi; büyük yarıçaplara geçilmez.
+    expect(requests, 2);
+  });
+
+  test('Overpass yoğunsa yedek sunucuyu dener, sonra isim aramasına geçer', () async {
+    final hosts = <String>[];
+    final search = NearbyPitchSearch(
+      client: MockClient((request) async {
+        hosts.add(request.url.host);
+        if (request.url.host.contains('nominatim')) {
+          throw http.ClientException('ağ yok');
+        }
+        return http.Response('Too Many Requests', 429);
+      }),
+    );
+
+    await expectLater(
+      search.search(latitude: 41, longitude: 29),
+      throwsA(isA<NearbyPitchException>()),
+    );
+    expect(hosts, [
+      'overpass-api.de',
+      'overpass.private.coffee',
+      'nominatim.openstreetmap.org',
+    ]);
   });
 }

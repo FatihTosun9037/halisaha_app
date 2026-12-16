@@ -109,13 +109,22 @@ Tek bir `GlobalKey<NavigatorState>`. Bildirim tıklaması, o an hangi ekranın `
 URL, publishable key ve dönüş adresi. Dönüş adresi sabit şemadır: `io.supabase.halisaha://login-callback/`. Paket kimliği (`com.halisahakampusu.app`) değişse de bu şema değişmez. `initialize()` istemciyi bir kez kurar.
 
 **`lib/auth/supabase_auth_service.dart`**  
-Google girişi. Android ve iOS’ta Supabase, Google’ı dış Chrome sekmesine zorlar; o sekme uygulama tarafından kapanmaz. Bu yüzden mobil yol `getOAuthSignInUrl` + `FlutterWebAuth2.authenticate` + `getSessionFromUrl` kullanır. Auth sekmesi dönüş adresini alınca kapanır. Kullanıcı vazgeçerse `PlatformException` kodu `CANCELED` olur ve hata gösterilmez. Masaüstü hâlâ `signInWithOAuth` ile dış tarayıcı açar. `signOut()` yalnızca oturumu siler; profil satırını silmez.
+Google girişi, e-posta/kullanıcı adı ile şifreli giriş, kayıt ve şifre sıfırlama. Supabase hataları `AuthFailure` ile Türkçe mesaja çevrilir. Google tarafında: Android ve iOS’ta Supabase, Google’ı dış Chrome sekmesine zorlar; o sekme uygulama tarafından kapanmaz. Bu yüzden mobil yol `getOAuthSignInUrl` + `FlutterWebAuth2.authenticate` + `getSessionFromUrl` kullanır. Auth sekmesi dönüş adresini alınca kapanır. Kullanıcı vazgeçerse `PlatformException` kodu `CANCELED` olur ve hata gösterilmez. Masaüstü hâlâ `signInWithOAuth` ile dış tarayıcı açar. `signOut()` yalnızca oturumu siler; profil satırını silmez.
 
 **`lib/auth/google_sign_in_screen.dart`**  
-Giriş yapılmamış kullanıcının gördüğü tek ekran. Arkada aynı maç sahnesi (`MatchScene`) 8,2 saniyelik turla sürekli döner; tur başa sararken sahne kısa bir an kararır. İsim, açıklama ve düğme alttaki buzlu cam panelde (`BackdropFilter`) durur. Buton servisi çağırır. Google sekmesi açılırken butonun altında belirsiz bir çubuk ve “Hesap doğrulanıyor” yazar. Bu çubuğun yüzdesi yoktur; Google’ın ne kadar sürdüğü bilinmez.
+Giriş yapılmamış kullanıcının gördüğü ekran. Arkada maç sahnesi (`MatchScene`) 8,2 saniyelik turla döner; önde buzlu cam panelde "Giriş yap / Kayıt ol" geçişi vardır. İki form `AnimatedCrossFade` ile hep ağaçta durur; böylece hızlı gidip gelmede aynı `GlobalKey` iki kez kurulmaz. Giriş alanı e-postayı ve kullanıcı adını kabul eder. Kayıtta kullanıcı adı yazılırken 450 ms bekleyip `is_username_available` sorulur; geç gelen eski cevaplar atılır. Hata gelince panel kısa bir an sallanır. "Şifremi unuttum" alt sayfası adres kayıtlı olmasa da aynı mesajı verir. En altta Google düğmesi durur.
+
+**`lib/auth/new_password_screen.dart`**  
+Şifre sıfırlama bağlantısıyla gelen kullanıcının yeni şifre belirlediği ekran. `AuthGate`, `passwordRecovery` olayını görünce bunu açar.
+
+**`lib/utils/credentials.dart`**  
+Kullanıcı adı, e-posta ve şifre kuralları ile şifre gücü puanı (0–4). Kullanıcı adı kuralı veritabanındaki `profiles_username_format` ile aynıdır; istemci yalnızca erken uyarır.
+
+**`supabase/functions/username-login`**  
+Kullanıcı adını service role ile e-postaya çevirir, girişi sunucuda yapar ve yalnızca oturum jetonlarını döner. Kullanıcı yoksa da sahte bir giriş denemesi yapar; böylece cevap süresinden hangi adın kayıtlı olduğu anlaşılmaz.
 
 **`lib/auth/auth_gate.dart`**  
-`onAuthStateChange` dinler. Oturum yoksa giriş, varsa `ProfileSetupGate`.
+`onAuthStateChange` dinler. Oturum yoksa giriş, şifre kurtarma oturumuysa `NewPasswordScreen`, değilse `ProfileSetupGate`.
 
 **`lib/auth/profile_setup_gate.dart`**  
 `ProfileRepository.fetchCurrent()` ile profili çeker. Yüklenemezse yeniden dene ve çıkış sunar. `isReadyForApp` yanlışsa kurulum ekranı, doğruysa `MainNavigation`.

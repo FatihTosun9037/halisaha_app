@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -20,39 +21,70 @@ class NearbyPitch {
 }
 
 class NearbyPitchSearch {
-  NearbyPitchSearch({http.Client? client}) : _client = client ?? http.Client();
+  NearbyPitchSearch({
+    http.Client? client,
+    this.budget = const Duration(seconds: 25),
+  }) : _client = client ?? http.Client();
 
   final http.Client _client;
 
+  /// Bütün aramanın toplam süresi. Dolunca o ana kadar bulunanlar döner.
+  final Duration budget;
+
   static const _userAgent = 'halisaha_app/1.0 (com.halisahakampusu.app)';
-  static const _overpassUrl = 'https://overpass-api.de/api/interpreter';
+
+  /// Ana Overpass sunucusu yoğunsa (429/504) bir kez yedeği denenir.
+  static const _overpassUrls = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter',
+  ];
+
+  /// İsimle arama (regex) ağırdır; yalnızca bu yarıçapa kadar yapılır.
+  static const nameSearchMaxRadius = 25000;
 
   /// Cihazın çevresindeki sahaları bulur. Önce OSM tesis etiketleri
-  /// (Overpass), sonra isim araması (Nominatim). Hepsi mesafeye göre dizilir.
+  /// (Overpass), yetmezse isim araması (Nominatim). Hepsi mesafeye göre
+  /// dizilir. Toplam süre [budget] ile sınırlıdır.
   Future<List<NearbyPitch>> search({
     required double latitude,
     required double longitude,
   }) async {
-    final found = <NearbyPitch>[];
-    Object? lastError;
+    final clock = Stopwatch()..start();
+    bool timeLeft([Duration need = const Duration(seconds: 3)]) =>
+        clock.elapsed + need < budget;
 
-    for (final radius in const [1500, 5000, 15000, 40000]) {
+    final found = <NearbyPitch>[];
+    NearbyPitchException? lastError;
+
+    for (final radius in const [2000, 8000, 25000, 60000]) {
+      if (!timeLeft()) break;
       try {
-        final fromMap = await _overpassAround(
-          latitude: latitude,
-          longitude: longitude,
-          radiusMeters: radius,
+        found.addAll(
+          await _overpassAround(
+            latitude: latitude,
+            longitude: longitude,
+            radiusMeters: radius,
+            remaining: budget - clock.elapsed,
+          ),
         );
-        found.addAll(fromMap);
-      } catch (error) {
+      } on NearbyPitchException catch (error) {
         lastError = error;
+        // Küçük sorgu bile yetişmediyse daha büyüğü hiç yetişmez:
+        // Overpass'ı bırakıp isim aramasına geç.
+        break;
       }
       if (_enoughNear(found, withinMeters: radius.toDouble())) break;
     }
 
     if (found.length < 8) {
-      for (final query in const ['halı saha', 'halisaha', 'futbol sahası']) {
-        for (final span in const [0.08, 0.22, 0.55]) {
+      var first = true;
+      search:
+      for (final query in const ['halı saha', 'futbol sahası', 'halisaha']) {
+        for (final span in const [0.08, 0.35, 1.35]) {
+          if (!timeLeft()) break search;
+          // Nominatim kuralı: saniyede en fazla bir istek.
+          if (!first) await Future<void>.delayed(const Duration(milliseconds: 1100));
+          first = false;
           try {
             found.addAll(
               await _nominatim(
@@ -62,8 +94,10 @@ class NearbyPitchSearch {
                 spanDegrees: span,
               ),
             );
-          } catch (error) {
+          } on NearbyPitchException catch (error) {
             lastError = error;
+            // Bağlantı hiç yoksa diğer sorguları denemenin anlamı yok.
+            if (error.kind == NearbyPitchFailure.offline) break search;
           }
           if (_enoughNear(found, withinMeters: span * 111000)) break;
         }
@@ -73,11 +107,7 @@ class NearbyPitchSearch {
 
     final merged = mergePitches(found);
     if (merged.isNotEmpty) return merged;
-    if (lastError != null) {
-      throw const NearbyPitchException(
-        'Halı saha aramasına ulaşılamadı. Bağlantını kontrol et.',
-      );
-    }
+    if (lastError != null) throw lastError;
     return const [];
   }
 
@@ -93,40 +123,48 @@ class NearbyPitchSearch {
     required double latitude,
     required double longitude,
     required int radiusMeters,
+    required Duration remaining,
   }) async {
+    // Sunucuya kendi süre sınırını da söyleriz; ağır sorguyu boşuna sürdürmesin.
+    final seconds = remaining.inSeconds.clamp(5, 20);
     final body = overpassQuery(
       latitude: latitude,
       longitude: longitude,
       radiusMeters: radiusMeters,
+      timeoutSeconds: seconds,
     );
-    late final http.Response response;
-    try {
-      response = await _client
-          .post(
-            Uri.parse(_overpassUrl),
-            headers: const {
-              'User-Agent': _userAgent,
-              'Accept': 'application/json',
-              'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-            },
-            body: 'data=${Uri.encodeQueryComponent(body)}',
-          )
-          .timeout(const Duration(seconds: 28));
-    } catch (_) {
-      throw const NearbyPitchException(
-        'Halı saha aramasına ulaşılamadı. Bağlantını kontrol et.',
-      );
+    NearbyPitchException? error;
+    for (final url in _overpassUrls) {
+      try {
+        final response = await _client
+            .post(
+              Uri.parse(url),
+              headers: const {
+                'User-Agent': _userAgent,
+                'Accept': 'application/json',
+                'Content-Type':
+                    'application/x-www-form-urlencoded; charset=UTF-8',
+              },
+              body: 'data=${Uri.encodeQueryComponent(body)}',
+            )
+            .timeout(Duration(seconds: seconds + 2));
+        if (response.statusCode == 200) {
+          return pitchesFromOverpass(
+            jsonDecode(response.body),
+            latitude: latitude,
+            longitude: longitude,
+          );
+        }
+        error = NearbyPitchException.fromStatus(response.statusCode);
+        // Yalnızca sunucu yoğunsa yedeği dene.
+        if (error.kind != NearbyPitchFailure.busy) throw error;
+      } on NearbyPitchException {
+        rethrow;
+      } catch (e) {
+        throw NearbyPitchException.fromError(e);
+      }
     }
-    if (response.statusCode != 200) {
-      throw const NearbyPitchException(
-        'Halı saha araması şu an yanıt vermiyor.',
-      );
-    }
-    return pitchesFromOverpass(
-      jsonDecode(response.body),
-      latitude: latitude,
-      longitude: longitude,
-    );
+    throw error ?? NearbyPitchException.fromStatus(503);
   }
 
   Future<List<NearbyPitch>> _nominatim({
@@ -135,7 +173,7 @@ class NearbyPitchSearch {
     required double longitude,
     required double spanDegrees,
   }) async {
-    late final http.Response response;
+    final http.Response response;
     try {
       response = await _client
           .get(
@@ -150,16 +188,12 @@ class NearbyPitchSearch {
               'Accept': 'application/json',
             },
           )
-          .timeout(const Duration(seconds: 12));
-    } catch (_) {
-      throw const NearbyPitchException(
-        'Halı saha aramasına ulaşılamadı. Bağlantını kontrol et.',
-      );
+          .timeout(const Duration(seconds: 10));
+    } catch (e) {
+      throw NearbyPitchException.fromError(e);
     }
     if (response.statusCode != 200) {
-      throw const NearbyPitchException(
-        'Halı saha araması şu an yanıt vermiyor.',
-      );
+      throw NearbyPitchException.fromStatus(response.statusCode);
     }
     return pitchesFromNominatim(
       jsonDecode(response.body),
@@ -172,17 +206,23 @@ class NearbyPitchSearch {
     required double latitude,
     required double longitude,
     required int radiusMeters,
+    int timeoutSeconds = 20,
   }) {
     final lat = latitude.toStringAsFixed(6);
     final lon = longitude.toStringAsFixed(6);
+    final around = '(around:$radiusMeters,$lat,$lon)';
+    // İsimle arama tüm nesneleri tarar; geniş yarıçapta sunucuyu zaman
+    // aşımına sokar. Orada yalnızca etiketli tesisler aranır.
+    final byName = radiusMeters <= nameSearchMaxRadius
+        ? '  nwr["name"~"hal[ıi] ?saha|halisaha|halısaha|futbol sahası",i]$around;\n'
+        : '';
     return '''
-[out:json][timeout:25];
+[out:json][timeout:$timeoutSeconds];
 (
-  nwr["leisure"="pitch"](around:$radiusMeters,$lat,$lon);
-  nwr["leisure"="sports_centre"](around:$radiusMeters,$lat,$lon);
-  nwr["leisure"="stadium"](around:$radiusMeters,$lat,$lon);
-  nwr["name"~"hal[ıi] ?saha|halisaha|halısaha|futbol sahası",i](around:$radiusMeters,$lat,$lon);
-);
+  nwr["leisure"="pitch"]$around;
+  nwr["leisure"="sports_centre"]$around;
+  nwr["leisure"="stadium"]$around;
+$byName);
 out center tags;
 ''';
   }
@@ -210,10 +250,42 @@ out center tags;
   }
 }
 
+enum NearbyPitchFailure { offline, slow, busy, unavailable }
+
 class NearbyPitchException implements Exception {
-  const NearbyPitchException(this.message);
+  const NearbyPitchException(
+    this.message, {
+    this.kind = NearbyPitchFailure.unavailable,
+  });
+
+  /// Ağ hatasını türüne göre ayırır: bağlantı yok mu, sunucu mu yavaş?
+  factory NearbyPitchException.fromError(Object error) {
+    if (error is TimeoutException) {
+      return const NearbyPitchException(
+        'Saha arama sunucusu geç yanıt veriyor. Biraz sonra tekrar dene.',
+        kind: NearbyPitchFailure.slow,
+      );
+    }
+    return const NearbyPitchException(
+      'İnternete bağlanılamadı. Bağlantını kontrol et.',
+      kind: NearbyPitchFailure.offline,
+    );
+  }
+
+  factory NearbyPitchException.fromStatus(int status) {
+    if (status == 429 || status == 503 || status == 504) {
+      return const NearbyPitchException(
+        'Saha arama servisi şu an çok yoğun. Birkaç dakika sonra tekrar dene.',
+        kind: NearbyPitchFailure.busy,
+      );
+    }
+    return const NearbyPitchException(
+      'Saha araması şu an yanıt vermiyor.',
+    );
+  }
 
   final String message;
+  final NearbyPitchFailure kind;
 
   @override
   String toString() => message;
@@ -244,12 +316,7 @@ List<NearbyPitch> pitchesFromOverpass(
         area: _areaFromTags(tags),
         latitude: point.$1,
         longitude: point.$2,
-        distanceMeters: distanceMeters(
-          latitude,
-          longitude,
-          point.$1,
-          point.$2,
-        ),
+        distanceMeters: distanceMeters(latitude, longitude, point.$1, point.$2),
       ),
     );
   }

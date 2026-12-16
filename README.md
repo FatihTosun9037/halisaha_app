@@ -23,6 +23,7 @@ Android, iOS ve web (Chrome) üzerinde çalışır.
 - Uygulama kapalıyken bile bildirim (Firebase Cloud Messaging)
 
 **Hesap**
+- E-posta ya da kullanıcı adı + şifre ile giriş, kayıt ve şifre sıfırlama
 - Google ile giriş, ilk açılışta profil kurulumu
 - Telefon numarası yalnızca aynı maçtaki oyunculara görünür
 
@@ -118,6 +119,22 @@ Telefon uygulaması birinci adresi kullanır. Chrome’da denemek için:
 ```powershell
 flutter run -d chrome --web-port=5000
 ```
+
+## E-posta / kullanıcı adı ile giriş
+
+Giriş ekranı e-postayı da kullanıcı adını da kabul eder. Kullanıcı adı, `username-login` Edge Function'ında sunucu tarafında e-postaya çevrilir; istemciye hiçbir zaman e-posta dönmez ve yanlış kullanıcı adı ile yanlış şifre aynı cevabı verir.
+
+Açmak için:
+
+1. `supabase/migrations/20261130_username_password_login.sql` dosyasını SQL Editor'da çalıştırın. Profillere benzersiz `username` alanını, kayıtta onu dolduran tetikleyiciyi ve `is_username_available` fonksiyonunu ekler.
+2. Dashboard → Authentication → Sign In / Providers → **Email** sağlayıcısını açın. "Confirm email" açık kalırsa yeni kullanıcı, e-postadaki bağlantıya tıklamadan giriş yapamaz (önerilen).
+3. Kullanıcı henüz giriş yapmadığı için fonksiyon JWT doğrulaması kapalı yüklenir:
+
+```powershell
+supabase functions deploy username-login --no-verify-jwt
+```
+
+Doğrulama ve şifre sıfırlama e-postaları, yukarıdaki yönlendirme adreslerine döner; ek ayar gerekmez. Supabase'in yerleşik e-posta servisi saatlik gönderim sınırı olan bir deneme servisidir; yayına çıkmadan önce Authentication → Emails bölümünden kendi SMTP sunucunuzu tanımlayın.
 
 ## Kapalı uygulamaya bildirim (FCM)
 

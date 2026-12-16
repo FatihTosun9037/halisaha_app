@@ -16,9 +16,19 @@ create table public.profiles (
   matches_played integer not null default 0 check (matches_played >= 0),
   rating numeric not null default 0,
   is_discoverable boolean not null default false,
+  -- E-posta/şifre kaydında seçilen kullanıcı adı; Google hesaplarında boş olabilir.
+  username text constraint profiles_username_format check (
+    username is null
+    or (
+      username ~ '^[a-z0-9_][a-z0-9_.]{1,18}[a-z0-9_]$'
+      and position('..' in username) = 0
+    )
+  ),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+create unique index profiles_username_key on public.profiles (username);
 
 -- Telefon numaralari profillerden ayri tutulur; boylece genel profil sorgularinda
 -- telefon bilgisi yayinlanmaz. Numaralar yalnizca ayni maca katilanlara RPC ile acilir.
@@ -136,6 +146,7 @@ set search_path = ''
 as $$
 declare
   profile_name text;
+  profile_username text;
 begin
   profile_name := coalesce(
     nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''),
@@ -148,11 +159,24 @@ begin
     profile_name := 'Oyuncu';
   end if;
 
-  insert into public.profiles (id, display_name, avatar_url)
+  profile_username := nullif(
+    lower(trim(new.raw_user_meta_data ->> 'username')),
+    ''
+  );
+
+  if profile_username is not null and (
+    profile_username !~ '^[a-z0-9_][a-z0-9_.]{1,18}[a-z0-9_]$'
+    or position('..' in profile_username) > 0
+  ) then
+    raise exception 'invalid_username' using errcode = '22023';
+  end if;
+
+  insert into public.profiles (id, display_name, avatar_url, username)
   values (
     new.id,
     left(profile_name, 80),
-    new.raw_user_meta_data ->> 'avatar_url'
+    new.raw_user_meta_data ->> 'avatar_url',
+    profile_username
   );
   return new;
 end;
@@ -162,6 +186,28 @@ $$;
 create trigger on_auth_user_created
 after insert on auth.users
 for each row execute function public.handle_new_user();
+
+-- Kayıt formunun yazarken sorduğu: bu kullanıcı adı boşta mı?
+create function public.is_username_available(p_username text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    lower(trim(p_username)) ~ '^[a-z0-9_][a-z0-9_.]{1,18}[a-z0-9_]$'
+    and position('..' in lower(trim(p_username))) = 0
+    and not exists (
+      select 1
+      from public.profiles p
+      where p.username = lower(trim(p_username))
+    );
+$$;
+
+revoke all on function public.is_username_available(text) from public;
+grant execute on function public.is_username_available(text)
+  to anon, authenticated;
 
 -- Gelistirme ve ilk kullanim icin ornek saha verileri.
 insert into public.fields (name, location, rating, hourly_fee, is_open)
@@ -406,6 +452,25 @@ begin
          and user_id = new.user_id
      ) then
     raise exception 'Bu etkinliğe yalnızca davetliler katılabilir.';
+  end if;
+
+  -- Aynı oyuncu, farklı sahada da olsa saati çakışan iki maçta yer alamaz.
+  -- Maçlar ~1 saat sürdüğü için başlangıçları arasında 1 saatten az fark varsa
+  -- çakışma sayılır. Kullanıcı bazlı kilit, aynı anda iki farklı maça gönderilen
+  -- katılım isteklerinin ikisinin birden geçmesini önler.
+  perform pg_advisory_xact_lock(hashtext('match_join:' || new.user_id::text));
+
+  if exists (
+    select 1
+    from public.match_participants mp
+    join public.matches m on m.id = mp.match_id
+    where mp.user_id = new.user_id
+      and m.id <> new.match_id
+      and m.status = 'open'
+      and m.starts_at > match_data.starts_at - interval '1 hour'
+      and m.starts_at < match_data.starts_at + interval '1 hour'
+  ) then
+    raise exception 'Bu saatte katıldığın başka bir maç var.';
   end if;
 
   select count(*) into participant_count

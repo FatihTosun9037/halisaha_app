@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -20,16 +21,40 @@ class DeviceLocation {
       );
     }
 
+    // Birkaç dakikalık son konum yeterince iyi: GPS'i hiç beklemeden döner.
+    // (Web'de son konum yoktur.)
+    final recent = await _lastKnown();
+    if (recent != null &&
+        DateTime.now().difference(recent.timestamp) <
+            const Duration(minutes: 3)) {
+      return LatLng(recent.latitude, recent.longitude);
+    }
+
     try {
+      // Saha aramak için birkaç yüz metre yeter; yüksek hassasiyet kapalı
+      // alanda GPS'i uzun süre bekletir.
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 15),
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 10),
         ),
       );
       return LatLng(position.latitude, position.longitude);
     } catch (_) {
-      throw const DeviceLocationException('Cihazın konumu alınamadı.');
+      if (recent != null) return LatLng(recent.latitude, recent.longitude);
+      throw const DeviceLocationException(
+        'Konum zamanında alınamadı. Açık alanda ya da konum servisi '
+        'açıkken tekrar dene.',
+      );
+    }
+  }
+
+  static Future<Position?> _lastKnown() async {
+    if (kIsWeb) return null;
+    try {
+      return await Geolocator.getLastKnownPosition();
+    } catch (_) {
+      return null;
     }
   }
 }

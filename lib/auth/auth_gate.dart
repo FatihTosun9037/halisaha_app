@@ -1,32 +1,67 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../supabase/supabase_config.dart';
 import 'google_sign_in_screen.dart';
+import 'new_password_screen.dart';
 import 'profile_setup_gate.dart';
 
-class AuthGate extends StatelessWidget {
+/// Oturuma göre giriş ekranını ya da uygulamayı gösterir. Şifre sıfırlama
+/// bağlantısıyla gelinmişse önce yeni şifre ekranı açılır.
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key, required this.authenticatedChild});
 
   final Widget authenticatedChild;
 
   @override
-  Widget build(BuildContext context) {
-    final auth = SupabaseConfig.client.auth;
+  State<AuthGate> createState() => _AuthGateState();
+}
 
-    return StreamBuilder(
-      stream: auth.onAuthStateChange,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return const GoogleSignInScreen();
-        }
+class _AuthGateState extends State<AuthGate> {
+  late final StreamSubscription<AuthState> _subscription;
+  Session? _session = SupabaseConfig.client.auth.currentSession;
+  var _recovering = false;
+  var _failed = false;
 
-        final session = snapshot.data?.session ?? auth.currentSession;
-        if (session == null) {
-          return const GoogleSignInScreen();
-        }
-
-        return ProfileSetupGate(authenticatedChild: authenticatedChild);
+  @override
+  void initState() {
+    super.initState();
+    _subscription = SupabaseConfig.client.auth.onAuthStateChange.listen(
+      (state) {
+        if (!mounted) return;
+        setState(() {
+          _failed = false;
+          _session = state.session;
+          if (state.event == AuthChangeEvent.passwordRecovery) {
+            _recovering = true;
+          } else if (state.event == AuthChangeEvent.signedOut) {
+            _recovering = false;
+          }
+        });
+      },
+      onError: (Object _) {
+        if (mounted) setState(() => _failed = true);
       },
     );
+  }
+
+  @override
+  void dispose() {
+    _subscription.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = _session;
+    if (_failed || session == null) return const GoogleSignInScreen();
+    if (_recovering) {
+      return NewPasswordScreen(
+        onDone: () => setState(() => _recovering = false),
+      );
+    }
+    return ProfileSetupGate(authenticatedChild: widget.authenticatedChild);
   }
 }

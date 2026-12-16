@@ -4,7 +4,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../models/chat_notification.dart';
 import '../navigation/app_navigator.dart';
 import '../screens/match_chat_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class LocalChatNotifications {
   LocalChatNotifications._();

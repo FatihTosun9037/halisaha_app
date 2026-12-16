@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../data/field_repository.dart';
@@ -240,8 +240,30 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
         latitude: here.latitude,
         longitude: here.longitude,
       );
+      final registered = _venues
+          .where(
+            (venue) =>
+                venue.isOpen &&
+                venue.latitude != null &&
+                venue.longitude != null,
+          )
+          .map(
+            (venue) => NearbyPitch(
+              name: venue.name,
+              area: venue.location,
+              latitude: venue.latitude!,
+              longitude: venue.longitude!,
+              distanceMeters: distanceMeters(
+                here.latitude,
+                here.longitude,
+                venue.latitude!,
+                venue.longitude!,
+              ),
+            ),
+          );
+      final merged = mergePitches([...pitches, ...registered]);
       if (!mounted) return;
-      if (pitches.isEmpty) {
+      if (merged.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -253,8 +275,8 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
         return;
       }
       setState(() {
-        _nearby = pitches;
-        _applyPitch(pitches.first);
+        _nearby = merged;
+        _applyPitch(merged.first);
       });
     } on DeviceLocationException catch (error) {
       if (!mounted) return;
@@ -442,33 +464,38 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
                   _sectionTitle('Etkinlik'),
                   _labeledField(
                     'Etkinlik tipi',
-              DropdownButtonFormField<String>(
-                key: ValueKey('audience-$_audience'),
-                initialValue: _audience,
-                items: [
-                  for (final entry in matchAudiences.entries)
-                    DropdownMenuItem(value: entry.key, child: Text(entry.value)),
-                ],
-                onChanged: (value) {
-                  if (value == null) return;
-                  setState(() => _audience = value);
-                },
-              ),
-            ),
-            const SizedBox(height: 16),
-            _labeledField(
-              'Başlık',
-              TextFormField(
-                controller: _titleController,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(hintText: 'Örn. Akşam maçı'),
-                validator: (value) {
-                  final text = value?.trim() ?? '';
-                  if (text.length < 3) return 'En az 3 karakter yazın.';
-                  return null;
-                },
-              ),
-            ),
+                    DropdownButtonFormField<String>(
+                      key: ValueKey('audience-$_audience'),
+                      initialValue: _audience,
+                      items: [
+                        for (final entry in matchAudiences.entries)
+                          DropdownMenuItem(
+                            value: entry.key,
+                            child: Text(entry.value),
+                          ),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() => _audience = value);
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _labeledField(
+                    'Başlık',
+                    TextFormField(
+                      controller: _titleController,
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: const InputDecoration(
+                        hintText: 'Örn. Akşam maçı',
+                      ),
+                      validator: (value) {
+                        final text = value?.trim() ?? '';
+                        if (text.length < 3) return 'En az 3 karakter yazın.';
+                        return null;
+                      },
+                    ),
+                  ),
                   const SizedBox(height: 16),
                 ],
               ),
@@ -478,212 +505,224 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-            _sectionTitle('Saha ve zaman'),
-            if (_venues.isNotEmpty) ...[
-              SizedBox(
-                height: 96,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _venues.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (context, index) {
-                    final venue = _venues[index];
-                    final label = '${venue.name} — ${venue.location}';
-                    final selected = selectedVenue == label;
-                    return Material(
-                      color: selected
-                          ? context.palette.mintSoft
-                          : context.palette.sky,
-                      borderRadius: BorderRadius.circular(AppTheme.controlRadius),
-                      child: InkWell(
-                        onTap: () => setState(() => _applyVenue(venue)),
-                        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
-                        child: SizedBox(
-                          width: 180,
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  venue.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  venue.location,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: context.palette.muted,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ],
+                  _sectionTitle('Saha ve zaman'),
+                  if (_venues.isNotEmpty) ...[
+                    SizedBox(
+                      height: 96,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _venues.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (context, index) {
+                          final venue = _venues[index];
+                          final label = '${venue.name} — ${venue.location}';
+                          final selected = selectedVenue == label;
+                          return Material(
+                            color: selected
+                                ? context.palette.mintSoft
+                                : context.palette.sky,
+                            borderRadius: BorderRadius.circular(
+                              AppTheme.controlRadius,
                             ),
-                          ),
-                        ),
+                            child: InkWell(
+                              onTap: () => setState(() => _applyVenue(venue)),
+                              borderRadius: BorderRadius.circular(
+                                AppTheme.controlRadius,
+                              ),
+                              child: SizedBox(
+                                width: 180,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        venue.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        venue.location,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: context.palette.muted,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
-            _labeledField(
-              'Konum / saha',
-              TextFormField(
-                controller: _locationController,
-                decoration: const InputDecoration(
-                  hintText: 'Adres veya saha adı',
-                ),
-                validator: (value) {
-                  final text = value?.trim() ?? '';
-                  if (text.length < 2) return 'Konum girin.';
-                  return null;
-                },
-              ),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _findingNearest ? null : _pickNearestField,
-                icon: _findingNearest
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.near_me_outlined),
-                label: const Text('En yakın sahayı seç'),
-              ),
-            ),
-            if (_nearby.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              for (final pitch in _nearby)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.stadium_outlined),
-                  title: Text(pitch.name),
-                  subtitle: Text(
-                    pitch.area.isEmpty
-                        ? formatDistance(pitch.distanceMeters)
-                        : '${pitch.area} • ${formatDistance(pitch.distanceMeters)}',
-                  ),
-                  onTap: () => setState(() => _applyPitch(pitch)),
-                ),
-            ],
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _gettingLocation ? null : _useCurrentLocation,
-                icon: _gettingLocation
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.my_location),
-                label: const Text('Mevcut Konumumu Kullan'),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _pickLocation,
-                icon: const Icon(Icons.map_outlined),
-                label: Text(
-                  _latitude == null || _longitude == null
-                      ? 'Haritadan konum seç'
-                      : 'Konum değiştir',
-                ),
-              ),
-            ),
-            if (_latitude != null && _longitude != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _resolvingAddress
-                    ? 'Seçilen konumun adresi bulunuyor...'
-                    : 'Seçilen adres: ${_locationController.text.isEmpty ? 'Adres girilmedi' : _locationController.text}',
-                style: TextStyle(color: context.palette.textSoft),
-              ),
-            ],
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: _choiceTile(
-                    label: 'Tarih',
-                    value: startsAt == null
-                        ? 'Seç'
-                        : formatMatchDay(startsAt),
-                    icon: Icons.calendar_today_outlined,
-                    onTap: _pickDate,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _choiceTile(
-                    label: 'Saat',
-                    value: startsAt == null
-                        ? 'Seç'
-                        : formatMatchClock(startsAt),
-                    icon: Icons.schedule_rounded,
-                    onTap: _pickTime,
-                  ),
-                ),
-              ],
-            ),
-            if (_dateError != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _dateError!,
-                style: TextStyle(color: context.palette.danger, fontSize: 12),
-              ),
-            ],
-            const SizedBox(height: 12),
-            Text(
-              'Sık kullanılan saatler',
-              style: TextStyle(
-                color: context.palette.text,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Öneridir. Sahanın dolu saatleri bu listede görünmez.',
-              style: TextStyle(color: context.palette.muted, fontSize: 13),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final hour in [18, 19, 20, 21, 22, 23])
-                  ChoiceChip(
-                    label: Text('${hour.toString().padLeft(2, '0')}:00'),
-                    selected:
-                        startsAt != null &&
-                        startsAt.hour == hour &&
-                        startsAt.minute == 0,
-                    onSelected: (_) => _applyHour(hour),
-                    selectedColor: context.palette.mint,
-                    labelStyle: TextStyle(
-                      color: startsAt != null &&
-                              startsAt.hour == hour &&
-                              startsAt.minute == 0
-                          ? context.palette.onMint
-                          : context.palette.text,
-                      fontWeight: FontWeight.w700,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  _labeledField(
+                    'Konum / saha',
+                    TextFormField(
+                      controller: _locationController,
+                      decoration: const InputDecoration(
+                        hintText: 'Adres veya saha adı',
+                      ),
+                      validator: (value) {
+                        final text = value?.trim() ?? '';
+                        if (text.length < 2) return 'Konum girin.';
+                        return null;
+                      },
                     ),
                   ),
-              ],
-            ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _findingNearest ? null : _pickNearestField,
+                      icon: _findingNearest
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.near_me_outlined),
+                      label: const Text('En yakın sahayı seç'),
+                    ),
+                  ),
+                  if (_nearby.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    for (final pitch in _nearby)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.stadium_outlined),
+                        title: Text(pitch.name),
+                        subtitle: Text(
+                          pitch.area.isEmpty
+                              ? formatDistance(pitch.distanceMeters)
+                              : '${pitch.area} • ${formatDistance(pitch.distanceMeters)}',
+                        ),
+                        onTap: () => setState(() => _applyPitch(pitch)),
+                      ),
+                  ],
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _gettingLocation ? null : _useCurrentLocation,
+                      icon: _gettingLocation
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.my_location),
+                      label: const Text('Mevcut Konumumu Kullan'),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _pickLocation,
+                      icon: const Icon(Icons.map_outlined),
+                      label: Text(
+                        _latitude == null || _longitude == null
+                            ? 'Haritadan konum seç'
+                            : 'Konum değiştir',
+                      ),
+                    ),
+                  ),
+                  if (_latitude != null && _longitude != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _resolvingAddress
+                          ? 'Seçilen konumun adresi bulunuyor...'
+                          : 'Seçilen adres: ${_locationController.text.isEmpty ? 'Adres girilmedi' : _locationController.text}',
+                      style: TextStyle(color: context.palette.textSoft),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _choiceTile(
+                          label: 'Tarih',
+                          value: startsAt == null
+                              ? 'Seç'
+                              : formatMatchDay(startsAt),
+                          icon: Icons.calendar_today_outlined,
+                          onTap: _pickDate,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _choiceTile(
+                          label: 'Saat',
+                          value: startsAt == null
+                              ? 'Seç'
+                              : formatMatchClock(startsAt),
+                          icon: Icons.schedule_rounded,
+                          onTap: _pickTime,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_dateError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _dateError!,
+                      style: TextStyle(
+                        color: context.palette.danger,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Text(
+                    'Sık kullanılan saatler',
+                    style: TextStyle(
+                      color: context.palette.text,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Öneridir. Sahanın dolu saatleri bu listede görünmez.',
+                    style: TextStyle(
+                      color: context.palette.muted,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final hour in [18, 19, 20, 21, 22, 23])
+                        ChoiceChip(
+                          label: Text('${hour.toString().padLeft(2, '0')}:00'),
+                          selected:
+                              startsAt != null &&
+                              startsAt.hour == hour &&
+                              startsAt.minute == 0,
+                          onSelected: (_) => _applyHour(hour),
+                          selectedColor: context.palette.mint,
+                          labelStyle: TextStyle(
+                            color:
+                                startsAt != null &&
+                                    startsAt.hour == hour &&
+                                    startsAt.minute == 0
+                                ? context.palette.onMint
+                                : context.palette.text,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -692,44 +731,47 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-            _sectionTitle('Kadro ve ücret'),
-            _labeledField(
-              'Kadro',
-              DropdownButtonFormField<String>(
-                key: ValueKey('format-$_format'),
-                initialValue: _format,
-                items: [
-                  for (final entry in matchFormats.entries)
-                    DropdownMenuItem(
-                      value: entry.key,
-                      child: Text(
-                        '${formatLabel(entry.key)} • ${entry.value} kişi',
+                  _sectionTitle('Kadro ve ücret'),
+                  _labeledField(
+                    'Kadro',
+                    DropdownButtonFormField<String>(
+                      key: ValueKey('format-$_format'),
+                      initialValue: _format,
+                      items: [
+                        for (final entry in matchFormats.entries)
+                          DropdownMenuItem(
+                            value: entry.key,
+                            child: Text(
+                              '${formatLabel(entry.key)} • ${entry.value} kişi',
+                            ),
+                          ),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() => _format = value);
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _labeledField(
+                    'Aranan mevki (isteğe bağlı)',
+                    PlayerPositionField(
+                      value: _neededPosition,
+                      emptyLabel: 'Fark etmez',
+                      onChanged: (value) =>
+                          setState(() => _neededPosition = value),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _labeledField(
+                    'Kişi başı ücret (isteğe bağlı)',
+                    TextFormField(
+                      controller: _feeController,
+                      decoration: const InputDecoration(
+                        hintText: 'Örn. 150 TL',
                       ),
                     ),
-                ],
-                onChanged: (value) {
-                  if (value == null) return;
-                  setState(() => _format = value);
-                },
-              ),
-            ),
-            const SizedBox(height: 16),
-            _labeledField(
-              'Aranan mevki (isteğe bağlı)',
-              PlayerPositionField(
-                value: _neededPosition,
-                emptyLabel: 'Fark etmez',
-                onChanged: (value) => setState(() => _neededPosition = value),
-              ),
-            ),
-            const SizedBox(height: 16),
-            _labeledField(
-              'Kişi başı ücret (isteğe bağlı)',
-              TextFormField(
-                controller: _feeController,
-                decoration: const InputDecoration(hintText: 'Örn. 150 TL'),
-              ),
-            ),
+                  ),
                 ],
               ),
             ),

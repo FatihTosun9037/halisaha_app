@@ -65,3 +65,6 @@ test_cikti.txt
 
 # Önizleme çıktıları
 Claude outputs/
+
+# Rapor hazırlık dosyaları
+_rapor_tmp/
